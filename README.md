@@ -56,5 +56,6 @@ Two rules hold everywhere: money is stored as whole paise, so there are no round
 - No login, no sync between devices and no family sharing yet. Use Settings, Backup to move your data.
 - If browser data is cleared, records are gone. Make backups.
 - Reminders show inside the app. To be reminded while it is closed, use **Add to calendar**.
-- Reading makes mistakes. On 48 real shop receipts it had never seen, the total was right on 35, blank on 2 and wrong on 11, and 10 of those 11 came with a warning. Clean PDFs read much better. Always compare with the original before saving. Handwriting is not supported.
+- Reading makes mistakes. On 48 real English shop receipts it had never seen, the total was right on 35, blank on 2 and wrong on 11, and 10 of those 11 came with a warning. Clean PDFs read much better. Always compare with the original before saving. Handwriting is not supported.
+- Bills in about 30 languages are understood (see `src/lib/words.ts`). Real photos were tested only for English, German and French; the others were tested on made-up bills, so expect more corrections there. If the language is guessed wrong, pick it on the review screen and the bill is read again.
 - Records in another currency are saved, but totals and reports only add up your main currency.

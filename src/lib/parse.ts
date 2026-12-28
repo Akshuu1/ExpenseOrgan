@@ -1,6 +1,8 @@
 import { classifyBill, classifyItem, UNSORTED } from "./categories";
+import { dropSigns, findCurrency, THOUSANDTHS, WHOLE } from "./currency";
 import { makeDate, MONTHS } from "./dates";
 import { money, toPaise } from "./money";
+import { datesToEnglish, findLanguage, fixSpelling, plainDigits, toEnglish } from "./words";
 import type { Certainty, Extraction, ExtractedItem } from "./types";
 
 // Turns the text of a bill into fields. Rules only, no AI. Two principles:
@@ -23,7 +25,25 @@ function plainDecimals(text: string): string {
   const point = text.match(/\d\. ?\d{2}(?![\d.])/g)?.length ?? 0;
   const last = (t: string) => t.replace(/(?<![\d,.])(\d{1,6}),(\d{2})(?=\s*[A-Z]{0,3}\s*$)/gm, "$1.$2"); // one misread point
   if (comma < 2 || comma <= point) return last(text);
-  return text.replace(/(?<![\d,.])(\d{1,3}(?:\.\d{3})+|\d+), ?(\d{2})(?![\d,.])/g, (_, whole: string, cents: string) => `${whole.replaceAll(".", "")}.${cents}`);
+  return text.replace(/(?<![\d,.])(\d{1,3}),(\d{3})(?=\s*kg)/gi, "$1.$2").replace(/(?<![\d,.])([1-9]\d{0,2}(?:\.\d{3})+)(?![\d,.]|\s*kg)/gi, (n) => n.replaceAll(".", "")).replace(/(?<=\d)'(?=\d{3})/g, "").replace(/(?<![\d,.])(\d{1,3}(?:\.\d{3})+|\d+), ?(\d{2})(?![\d,.])/g, (_, whole: string, cents: string) => `${whole.replaceAll(".", "")}.${cents}`);
+}
+
+/** Some scripts come out glued to the price, "合計1,078", and German shops add a tax digit after it, "1.55 1". */
+function spaceOut(text: string, language: string): string {
+  if (language === "en") return text;
+  let out = text.replace(/(?<=[\u0590-\u06ff\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af])(?=\d[\d,.]*\s*$)/gm, "  ");
+  if (language === "ar" || language === "he") out = out.replace(/\u200e|\u200f/g, "").replace(/[ \t]+/g, " ");
+  // "0.51 B" with the B read as an 8, on a bill where the other prices carry a letter.
+  if ((out.match(/[.,]\d{2} [A-Z]\s*$/gm)?.length ?? 0) >= 3) out = out.replace(/([.,]\d{2})8(?=\s*$)/gm, "$1");
+  const coded = /(\d[.,]\d{2}) +[1-9]$/gm;
+  return (out.match(coded)?.length ?? 0) >= 2 ? out.replace(coded, "$1") : out;
+}
+
+/** "Rp 25.000" is twenty-five thousand, and "KD 1.250" is one and a quarter. */
+function plainGroups(text: string, currency: string): string {
+  if (WHOLE.has(currency)) return text.replace(/(?<![\d,.])(\d{1,3}(?:\.\d{3})+)(?:,00)?(?![\d,.])/g, (_, n: string) => n.replaceAll(".", ""));
+  if (THOUSANDTHS.has(currency)) return text.replace(/(?<![\d.])(\d[\d,]*\.\d{3})(?![\d.])/g, (n) => Number(n.replaceAll(",", "")).toFixed(2));
+  return text;
 }
 
 /** A faded decimal point leaves a gap: "39. 80" and "86 00". */
@@ -32,16 +52,6 @@ function joinCents(text: string): string {
   return (fixed.match(/\d\.\d{2}(?!\d)/g)?.length ?? 0) < 3 ? fixed : fixed.replace(/(?<![\d.,])(\d{1,5}) (00)(?=\s*[A-Z]{0,3}\s*$)/gm, "$1.$2");
 }
 
-/** The currency printed on the bill, or "" if it does not say. Capitals only: "aed" can be OCR noise. */
-function findCurrency(text: string): string {
-  if (/₹|\bRs\.?\s?\d|\bINR\b|\b(CGST|SGST|IGST|GSTIN|FSSAI)\b/i.test(text)) return "INR";
-  if (/€|\bEUR\b/.test(text)) return "EUR";
-  if (/£\s?\d|\bGBP\b/.test(text)) return "GBP";
-  if (/\bAED\b|\bDhs?\.?\s?\d/.test(text)) return "AED";
-  if (/\bSGD\b|S\$\s?\d/.test(text)) return "SGD";
-  if (/\bUSD\b/.test(text) || (text.match(/\$\s?\d/g)?.length ?? 0) > 1) return "USD";
-  return "";
-}
 const lastAmount = (line: string) => amounts(line.replace(/\d+(\.\d+)?\s*%/g, " ")).at(-1);
 
 const DATE_WORDS = MONTHS.join("|");
@@ -53,7 +63,9 @@ const DATE_PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
 ];
 const monthOf = (s: string) => MONTHS.findIndex((m) => m.toLowerCase() === s.slice(0, 3).toLowerCase()) + 1;
 
-export function findDate(line: string): string {
+export function findDate(line: string, monthFirst = false): string {
+  const us = monthFirst ? line.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})\b/) : null;
+  if (us && makeDate(+us[3], +us[1], +us[2])) return makeDate(+us[3], +us[1], +us[2]);
   for (const [re, make] of DATE_PATTERNS) {
     const m = line.match(re);
     if (m && make(m)) return make(m);
@@ -63,12 +75,12 @@ export function findDate(line: string): string {
 
 const GSTIN = /\b\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]\b/;
 const SUBTOTAL = /sub[\s-]*total|taxable (value|amount)|total before tax/i;
-const TAX = /\b(c\s?gst|s\s?gst|i\s?gst|ut\s?gst|cess|vat|gst|total tax|tax amount)\b/i;
+const TAX = /\b(c\s?gst|s\s?gst|i\s?gst|ut\s?gst|cess|vat|gst|total tax|tax amount)\b|^\W*(sales\s*)?tax\b(?!\s*(invoice|id|no|code|reg))/i;
 const DISCOUNT = /\b(discount|coupon|promo)\b/i;
 const ROUND = /round(ed|ing)?[\s-]*off|rounding|round\s*adj/i;
 const TAX_TABLE = /(gst|tax|vat|hsn)\s*(summary|analysis|break\s*-?up|details)/i; // repeats amounts already counted
 const WITHOUT_TAX = /exclu|before (tax|gst)|w\/?o (tax|gst)/i;
-const PAID = /^\W*(cash|visa|master|card|debit|credit|upi|gpay|phonepe|paytm|amount paid|paid|tender\w*|payment|tl)\b/i;
+const PAID = /^\W*(cash|visa|master|card|debit|credit|upi|gpay|phonepe|paytm|amount paid|paid|tender\w*|payment|tl|euro)\b/i;
 const CHANGE = /\bchange\b|balance (due|returned)/i;
 const STRONG_TOTAL = /grand\s*total|final\s*total|nett?\s*(payable|amount|total)|(amount|amt)\s*(payable|due)|total\s*(amount|amt|sales?|payable|due|fare|paid)|bill\s*amount|invoice\s*(total|value)|amount paid/i;
 // Up to two scraps of misread background may stand before the word.
@@ -82,22 +94,25 @@ const FOOTER = /thank|visit again|terms|payment|paid by|upi|card|cash|change|aut
 const ADDRESS = /\b(road|rd|street|st|nagar|floor|sector|layout|cross|main|colony|marg|plot|shop no|complex|\d{6})\b/i;
 const GENERIC = /^(tax\s*invoice|invoice|bill|cash\s*(memo|bill)|receipt|retail invoice|original.*|duplicate.*|estimate|welcome.*|bill of supply|.*for recipient.*)$/i;
 
-function findMerchant(lines: string[]): { value: string; how: Certainty } {
+/** `lines` are in English and decide what a line is; `raw` has the bill's own words, which we keep. */
+function findMerchant(lines: string[], raw: string[]): { value: string; how: Certainty } {
   for (const l of lines) {
     const m = l.match(/(?:sold by|seller|merchant|billed by)\s*[:\-]\s*(.+)/i);
     if (m && /[a-z]{3}/i.test(m[1])) return { value: nameCase(tidy(m[1])), how: "labelled" };
   }
-  const top = lines.slice(0, 8);
-  const legal = top.find((l) => COMPANY.test(l) && !META.test(l) && !ADDRESS.test(l) && l.length < 60);
-  for (const l of [...(legal ? [legal] : []), ...top.slice(0, 6)]) {
-    const name = respace(tidy(l.replace(/tax invoice|cash memo|bill of supply/gi, "")), top);
-    if ((name.match(/[a-z]/gi) ?? []).length < 3 || GENERIC.test(name) || META.test(name) || ADDRESS.test(name) || findDate(name)) continue;
+  const top = lines.slice(0, 8).map((l, i) => ({ l, own: raw[i] }));
+  const legal = top.find(({ l, own }) => (COMPANY.test(l) || COMPANY_ABROAD.test(own)) && !META.test(l) && !ADDRESS.test(l) && l.length < 60);
+  for (const { l, own } of [...(legal ? [legal] : []), ...top.slice(0, 6)]) {
+    const name = respace(tidy(own.replace(/tax invoice|cash memo|bill of supply/gi, "").replace(/^\W*[a-z]{1,2}\s+(?=\p{Lu}{3,})/u, "").replace(/\s+[#%*~|<>=]\S*\s*$/, "")), raw.slice(0, 8));
+    if (!hasWord(name) || (name.match(/[\p{L}\p{M}]/gu) ?? []).length < (WIDE.test(name) ? 2 : 3) || GENERIC.test(tidy(l)) || GENERIC.test(name) || META.test(l) || ADDRESS.test(l) || STREET.test(own) || findDate(l)) continue;
     return { value: nameCase(name), how: "guess" };
   }
   return { value: "", how: "missing" };
 }
 
-const COMPANY = /\b(pvt|ltd|llp|sdn|bhd|inc|gmbh|enterprises?|traders?|trading|stores?|mart|supermarket|restaurant|electronics|pharmacy|medicals|hardware|bakery|bazaar)\b/i;
+const COMPANY_ABROAD = /\b(s\.?a\.?r\.?l|s\.?r\.?l|s\.?p\.?a|s\.a\.s?|ltda|sp\. z o\.o|a\.s|oy|ab|b\.v)\b\.?|株式会社|有限公司|주식회사|\(주\)/i;
+const STREET = /stra(ss|ß|l)e\b|str\.\s*\d|\b(rue|calle|plaza|piazza|avenida|avda)\b|^\d{5}\s+\p{L}|[都道府県].{0,8}[市区町]|[省市].{1,8}[路街]/iu;
+const COMPANY = /\b(pvt|ltd|llp|sdn|bhd|inc|gmbh|enterprises?|traders?|trading|stores?|mart|supermarket|restaurant|electronics|pharmacy|medicals|hardware|bakery|bazaar|markt|drogerie|apotheke|supermercado|mercado|farmacia|restaurante|ristorante|trattoria|boulangerie|pharmacie)\b/i;
 
 /** Logos are printed with wide gaps, so "HOME" can come out as "HOM E". Copy the spacing of the address line. */
 function respace(name: string, top: string[]): string {
@@ -114,16 +129,18 @@ function respace(name: string, top: string[]): string {
 
 /** "FRESH BASKET SUPERMARKET" reads better as a name; short ones like BESCOM are left alone. */
 const nameCase = (s: string) => (s === s.toUpperCase() && s.includes(" ") ? s.toLowerCase().replace(/(^|[\s.&(-])[a-z]/g, (c) => c.toUpperCase()) : s);
-const hasWord = (s: string) => /\p{L}{3,}/u.test(s);
+const WIDE = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/; // one of these letters says as much as several of ours
+const hasWord = (s: string) => /[\p{L}\p{M}]{3,}/u.test(s) || /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]{2,}/.test(s);
 const COLUMNS = /\b(total|prix|price|qty|rate|amount|mrp|tva)\b/i;
-const tidy = (s: string) => s.replace(/\s{2,}.*/, "").replace(/^[^a-z0-9]+|[^a-z0-9.)&]+$/gi, "").trim();
+const tidy = (s: string) => s.replace(/\s{2,}.*/, "").replace(/^[^\p{L}\p{M}\d]+|[^\p{L}\p{M}\d.)&]+$/gu, "").trim();
 
 function parseItem(raw: string, hasHsn: boolean, decimals: boolean): Omit<ExtractedItem, "kind" | "categoryId"> | null {
-  const line = raw.replace(/^\s*\d{1,3}[.)]?\s+(?!x\s)(?=[a-z])/i, "").replace(/[|]/g, " ")
-    .replace(/(\d\.\d{2})\s*[A-Z*]{1,2}\s*$/i, "$1").trim(); // a tax code after the price: "17.99 V"
+  const line = raw.replace(/^\s*\d{1,3}[.)]?\s+(?!x\s)(?=\p{L})/iu, "").replace(/[|]/g, " ")
+    .replace(/\s%\d{1,2}(?=\s)/, " ") // the tax rate, printed before the price in Turkey
+    .replace(/(\d\.\d{2})\s*[A-Z*&]{1,2}\s*$/i, "$1").trim(); // a tax code after the price: "17.99 V"
   // Everything after the last word is numbers: "Cotton shirt  6205  2  899.00  1,798.00"
   const bare = line.match(/^([\d\s.,x×@*]+)$/i); // the name is on the line above: "2 x 68.00  136.00"
-  const m = bare ? ["", "", line] : line.match(/^(.*?[a-z)\]"'][^\s]*)\s+((?:[x×@*]\s*)?(?:₹|rs\.?\s?)?-?\d[\d,.\s%₹x×@*]*(?:(?:nos?|pcs?|kgs?|gms?|ltrs?|units?|pack)\.?\s*[\d,.\s%₹x×@*]*)?)$/i);
+  const m = bare ? ["", "", line] : line.match(/^(.*?[\p{L}\p{M})\]"'][^\s]*)\s+((?:[x×@*]\s*)?(?:₹|rs\.?\s?)?-?\d[\d,.\s%₹x×@*]*(?:(?:nos?|pcs?|kgs?|gms?|ltrs?|units?|pack|stk?|szt|uds?|шт|кг|个|個|コ|点|개|件|ชิ้น)\.?\s*[\d,.\s%₹x×@*]*)?)$/iu);
   if (!m) return null;
   let [, name, tail] = m;
   // "Atta 5kg  1  265  265": a size stuck to its unit belongs to the name, not the numbers.
@@ -209,23 +226,38 @@ function pickTotal(lines: string[], decimals: boolean, fromSubtotal: number, fro
   }
   if (!votes.size && fromSubtotal > 0) return { total: fromSubtotal, sure: false };
   const [best] = [...votes].sort(([, a], [, b]) => b.points - a.points || b.at - a.at);
+  // Money handed over is not the price. If that is all we have and the rows cost less, trust neither.
+  if (best && fromRows > 0 && fromRows < best[0] && best[1].kinds.size === 1 && best[1].kinds.has("paid")) return { total: 0, sure: false };
   return best ? { total: best[0], sure: best[1].kinds.size > 1 } : { total: 0, sure: false };
 }
 
-export function parseBill(original: string, engine: Extraction["engine"] = "ocr"): Extraction {
-  const text = joinCents(plainDecimals(original));
-  const currency = findCurrency(text);
+/** "Total 1 234.50": much of Europe leaves a gap at the thousands. Only safe where a line holds one amount. */
+const joinThousands = (l: string, language: string) => (language !== "en" && (STRONG_TOTAL.test(l) || TOTAL.test(l) || PAID.test(l) || SUBTOTAL.test(l)) ? l.replace(/(?<![\d.,])(\d{1,3}(?: \d{3})+\.\d{2})(?!\d)/, (n) => n.replaceAll(" ", "")) : l);
+
+export function parseBill(original: string, engine: Extraction["engine"] = "ocr", hint = ""): Extraction {
+  const tidyText = plainDigits(original).replace(/[\u3040-\u30ff\u3400-\u9fff](?: [\u3040-\u30ff\u3400-\u9fff]){2,}/g, (w) => w.replaceAll(" ", ""));
+  const language = hint || findLanguage(tidyText) || "en";
+  const { code: currency, guess: guessed } = findCurrency(tidyText, language);
+  const signless = currency === "INR" || !currency ? tidyText : dropSigns(language === "ja" ? tidyText.replace(/\\(?=\d)/g, "").replace(/(?<=\d)\s?[※軽*]/g, "") : tidyText);
+  const text = joinCents(plainGroups(plainDecimals(spaceOut(signless, language)), currency));
   const cash = (n: number) => money(n, currency || "INR");
   const decimals = (text.match(/\d\.\d{2}(?!\d)/g)?.length ?? 0) >= 3;
-  const lines = text.split(/\r?\n/).map((l) => l.replace(/\t/g, "  ").trim()).filter(Boolean);
+  // Two copies, line by line: the bill's own words to show, and an English one for the rules to read.
+  const own = text.split(/\r?\n/).map((l) => l.replace(/\t/g, "  ").trim().replace(/(?<!\S)\p{Lu}(?: \p{Lu}){3,}(?!\S)/gu, (w) => w.replaceAll(" ", ""))).filter(Boolean); // "S U M M E"
+  const lines = own.map((l) => joinThousands(toEnglish(datesToEnglish(l, language), language).trim(), language));
+  const english = lines.join("\n");
+  const monthFirst = currency === "USD" && language === "en";
+  const dateOn = (l: string) => findDate(l, monthFirst);
+  // Six digits are an Indian PIN code, but in Vietnam or Indonesia they are the price of lunch.
+  const isAddress = (l: string, i: number) => (language === "en" ? ADDRESS.test(l) : ADDRESS.test(l.replace(/\d{6}/g, "")) || STREET.test(i < 0 ? l : own[i]));
   const issues: string[] = [];
   const certainty: Extraction["certainty"] = {
     merchant: "missing", date: "missing", total: "missing", invoiceNo: "missing", tax: "missing", discount: "missing", dueDate: "missing",
   };
 
-  const merchant = findMerchant(lines);
+  const merchant = findMerchant(lines, own);
   certainty.merchant = merchant.how;
-  const bill = classifyBill(merchant.value, text);
+  const bill = classifyBill(toEnglish(merchant.value, language), english);
 
   let invoiceNo = "";
   let date = "";
@@ -233,22 +265,22 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
   let period = "";
   for (const l of lines) {
     const inv = l.match(/(?:invoice|bill|receipt|order|inv)\s*(?:no|number|num|id|#)?\s*[.:#-]*\s*([A-Z0-9][A-Z0-9/-]*\d[A-Z0-9/-]*)/i);
-    if (!invoiceNo && inv && inv[1].length > 2 && !findDate(inv[1])) invoiceNo = inv[1];
+    if (!invoiceNo && inv && inv[1].length > 2 && !dateOn(inv[1])) invoiceNo = inv[1];
     if (/due\s*(date|on|by)|pay\s*(by|before)|last date/i.test(l)) {
       const at = l.search(/due\s*(date|on|by)|pay\s*(by|before)|last date/i);
-      dueDate ||= findDate(l.slice(at));
-      if (!date && /date/i.test(l.slice(0, at))) date = findDate(l.slice(0, at));
+      dueDate ||= dateOn(l.slice(at));
+      if (!date && /date/i.test(l.slice(0, at))) date = dateOn(l.slice(0, at));
       continue;
     }
     if (/billing\s*period|bill\s*period|\bperiod\b/i.test(l)) {
       period ||= l.replace(/.*?period\s*[:\-]?\s*/i, "").trim();
       continue;
     }
-    if (!date && /date|dt[.:]|dated/i.test(l) && !/expiry|exp\.|mfg|delivery date/i.test(l)) date = findDate(l.slice(l.search(/date|dt[.:]/i))) || findDate(l);
+    if (!date && /date|dt[.:]|dated/i.test(l) && !/expiry|exp\.|mfg|delivery date/i.test(l)) date = dateOn(l.slice(l.search(/date|dt[.:]/i))) || dateOn(l);
   }
   if (date) certainty.date = "labelled";
   else {
-    date = lines.map(findDate).find((d) => d && d !== dueDate) ?? "";
+    date = lines.map(dateOn).find((d) => d && d !== dueDate) ?? "";
     if (date) certainty.date = "guess";
   }
   if (invoiceNo) certainty.invoiceNo = "labelled";
@@ -259,7 +291,7 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
   const gstLines: number[] = [];
   let totalTax = 0;
   const headerAt = lines.findIndex((l) => HEADER.test(l) && HEADER_NUM.test(l) && amounts(l).length < 2);
-  const summaryAt = lines.findIndex((l, i) => i > headerAt && (SUBTOTAL.test(l) || STRONG_TOTAL.test(l) || (TOTAL.test(l) && !NOT_TOTAL.test(l)) || (TAX.test(l) && !/gstin/i.test(l) && amounts(l).length > 0 && headerAt >= 0)) && lastAmount(l) !== undefined);
+  const summaryAt = lines.findIndex((l, i) => i > headerAt && (SUBTOTAL.test(l) || STRONG_TOTAL.test(l) || (TOTAL.test(l) && !NOT_TOTAL.test(l)) || (TAX.test(l) && !/gstin/i.test(l) && amounts(l).length > 0 && (headerAt >= 0 || language !== "en"))) && lastAmount(l) !== undefined);
   const tableAt = lines.findIndex((l, i) => i > Math.max(summaryAt, 0) && summaryAt >= 0 && TAX_TABLE.test(l) && !DECIMAL.test(l));
   const summary = summaryAt < 0 ? [] : lines.slice(summaryAt, tableAt < 0 ? undefined : tableAt);
   for (const l of summary) {
@@ -285,12 +317,16 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
     const hasHsn = headerAt >= 0 && /hsn|sac/i.test(lines[headerAt]);
     const end = summaryAt < 0 ? lines.length : summaryAt;
     const body = lines.slice(headerAt + 1, end);
+    const bodyOwn = own.slice(headerAt + 1, end);
     const used = new Set<number>();
     /** A line that holds only an item's name, perhaps with its barcode. */
     const nameOn = (i: number) => {
       const l = body[i];
-      if (!l || used.has(i) || DECIMAL.test(l) || !hasWord(l) || COLUMNS.test(l) || META.test(l) || FOOTER.test(l) || (headerAt < 0 && ADDRESS.test(l)) || findDate(l) || l === lines[0]) return "";
-      return tidy(l.replace(/[|]/g, " ").replace(/\b\d{4,}\b/g, " ").trim());
+      if (!l || used.has(i) || DECIMAL.test(l) || !hasWord(l) || COLUMNS.test(l) || META.test(l) || FOOTER.test(l) || (headerAt < 0 && isAddress(l, headerAt + 1 + i)) || findDate(l) || l === lines[0]) return "";
+      // Scraps of background can stand beside the name, so keep the part with the most letters.
+      const parts = bodyOwn[i].replace(/[|]/g, " ").replace(/\b\d{4,}\b/g, "  ").split(/\s{2,}/);
+      const letters = (x: string) => x.match(/[\p{L}\p{M}]/gu)?.length ?? 0;
+      return tidy(parts.reduce((a, b) => (letters(b) > letters(a) ? b : a)));
     };
     for (const [n, l] of body.entries()) {
       const serial = l.match(/(?:serial|s\/n|sr\.? ?no|imei)\s*(?:no|number)?\s*[.:#-]*\s*([A-Z0-9]{5,})/i);
@@ -304,8 +340,22 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
         last.warrantyMonths ||= Number(w[1] ?? w[3]) * (/month/i.test(w[2] ?? w[4]) ? 1 : 12);
         continue;
       }
-      if (META.test(l) || GSTIN.test(l) || (headerAt < 0 && (FOOTER.test(l) || ADDRESS.test(l) || findDate(l)))) continue;
-      const it = parseItem(l, hasHsn, decimals);
+      if (META.test(l) || GSTIN.test(l) || (headerAt < 0 && (FOOTER.test(l) || isAddress(l, headerAt + 1 + n) || findDate(l)))) continue;
+      if (language !== "en" && decimals && !DECIMAL.test(l)) continue; // no price on this row
+      // "2 Stk x 0.99" or "0.345 kg x 12.90" printed under the row it explains.
+      const count = l.match(/^\s*(\d+(?:\.\d{1,3})?)\s*(\p{L}{0,5})\.?\s*[x×*@]\s*(\d+(?:\.\d{1,2})?)(?:\s*\/?\s*\p{L}{0,4})?\s*$/iu);
+      if (count && last && Math.abs(Number(count[1]) * Number(count[3]) * 100 - last.total) <= 2) {
+        Object.assign(last, { qty: Number(count[1]), unitPrice: toPaise(count[3]), unit: /^kg$/i.test(count[2]) ? "kg" : last.unit });
+        continue;
+      }
+      if (count?.[2] && last) continue; // the same, but misread: no new row
+      // Bottles brought back and price cuts sit among the rows as minus amounts: "-2.00 A" or "0.25-".
+      const minus = l.match(/\p{L}.*?(?:-\s?(\d+\.\d{2})|(\d+\.\d{2})\s?-)\s*[A-Z]?$/u);
+      if (minus && items.length + n > 0) {
+        discount += toPaise(minus[1] ?? minus[2]);
+        continue;
+      }
+      const it = parseItem(bodyOwn[n], hasHsn, decimals);
       if (!it) continue;
       if (!hasWord(it.description)) {
         // Many tills print the name above or below the price.
@@ -313,8 +363,9 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
         if (at !== undefined) {
           it.description = nameOn(at);
           used.add(at);
-        } else if (!/[a-z]{2}/i.test(it.description) || (headerAt < 0 && it.unitPrice === it.total && !it.check && amounts(l).length < 2)) continue; // a scrap, not an item
+        } else if (!/\p{L}{2}/u.test(it.description) || (headerAt < 0 && it.unitPrice === it.total && !it.check && amounts(l).length < 2)) continue; // a scrap, not an item
       }
+      it.description = fixSpelling(it.description);
       items.push({ ...it, ...classifyItem(it.description, bill.categoryId) });
     }
     // Delivery, service charge and packing printed under the subtotal are still rows on the bill.
@@ -329,7 +380,8 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
 
   // --- does it add up? ---
   const charges = summary.filter((l) => FEE.test(l) && !TAX.test(l)).reduce((a, l) => a + (lastAmount(l) ?? 0), 0);
-  const picked = pickTotal(summary, decimals, subtotal ? subtotal - discount + tax + roundOff + charges : 0, items.reduce((a, i) => a + i.total, 0) - discount + roundOff, tax);
+  const taxInside = language !== "en" && currency !== "INR"; // shelf prices abroad mostly include the tax
+  const picked = pickTotal(summary, decimals, subtotal ? (taxInside ? subtotal : subtotal - discount + tax + roundOff + charges) : 0, items.reduce((a, i) => a + i.total, 0) - discount + roundOff, tax);
   let total = picked.total;
   if (total) certainty.total = "labelled";
   // A row cannot cost far more than the whole bill. Either its decimal point was lost, or it is not a row.
@@ -349,7 +401,7 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
     // OCR often reads the ₹ sign as a digit, turning ₹450 into 2450.
     const digits = String(total / 100);
     const stripped = toPaise(digits.slice(1));
-    if (!picked.sure && stripped > 0 && adds(stripped)) {
+    if ((!currency || currency === "INR") && !picked.sure && stripped > 0 && adds(stripped)) {
       issues.push(`The total looked like ${cash(total)}, but the rows add up to ${cash(stripped)}, so that is what we filled in.`);
       total = stripped;
       certainty.total = "guess";
@@ -367,6 +419,9 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
     }
   }
   if (items.some((i) => i.check)) issues.push("On the marked rows, quantity × price does not equal the row total.");
+  if (guessed && currency) issues.push(`The currency is not printed clearly. ${currency} is our guess from the language, so please check it.`);
+  if (!currency && language !== "en") issues.push("The currency was not clear, so your main one is filled in. Please check it.");
+  if (language !== "en" && subtotal && total && subtotal !== total && Math.abs(subtotal - discount + tax + roundOff + charges - total) > 5) subtotal = 0; // a row of the tax table, not a subtotal
   if (!merchant.value) issues.push("The shop or provider name was not clear.");
   if (!date) issues.push("No date was found.");
   if (!total) issues.push("No total was found. Please type it in.");
@@ -381,10 +436,10 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
 
   const pay = [["UPI", /\bupi\b|gpay|google pay|phonepe|paytm/i], ["Card", /\bcard\b|\bcarte\b|\bemv\b|visa|mastercard|rupay/i], ["Cash", /\bcash\b(?!\s*(memo|bill))/i], ["Net banking", /net\s*banking|neft|imps/i]] as const;
   return {
-    engine, text: original, currency, merchant: merchant.value, gstin: text.match(GSTIN)?.[0] ?? "", invoiceNo, date, dueDate, period,
+    engine, text: original, language, currency, merchant: merchant.value, gstin: text.match(GSTIN)?.[0] ?? "", invoiceNo, date, dueDate, period,
     subtotal, discount, tax, roundOff, total,
     docType: bill.docType, categoryId: categoryId || UNSORTED,
-    payMethod: isUtility ? "" : pay.find(([, re]) => re.test(text))?.[0] ?? "",
+    payMethod: isUtility ? "" : pay.find(([, re]) => re.test(english))?.[0] ?? "",
     items, certainty, issues,
   };
 }

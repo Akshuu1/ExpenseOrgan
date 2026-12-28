@@ -1,9 +1,17 @@
-export const CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "SGD"];
+export const CURRENCIES = [
+  "INR", "USD", "EUR", "GBP", "AED", "SGD", // the ones most people here need come first
+  "ARS", "AUD", "BDT", "BGN", "BHD", "BRL", "CAD", "CHF", "CLP", "CNY", "COP", "CZK", "DKK", "EGP", "HKD", "HUF", "IDR", "ILS", "JOD", "JPY", "KES", "KRW", "KWD", "LKR",
+  "MAD", "MXN", "MYR", "NGN", "NOK", "NPR", "NZD", "OMR", "PEN", "PHP", "PKR", "PLN", "QAR", "RON", "RUB", "SAR", "SEK", "THB", "TRY", "TWD", "UAH", "VND", "ZAR",
+];
+const names = new Intl.DisplayNames("en", { type: "currency" });
+/** For pickers: [["INR", "INR, Indian Rupee"], ...] */
+export const CURRENCY_CHOICES = CURRENCIES.map((c) => [c, `${c}, ${names.of(c)}`] as const);
 
 /** Turn what someone typed or a bill printed ("₹1,23,456.50") into paise. NaN if it is not a number. */
 export function toPaise(text: string | number): number {
   if (typeof text === "number") return Math.round(text * 100);
-  const clean = text.replace(/rs\.?|inr|[₹$€£,\s]/gi, "");
+  // Indian grouping never ends in two digits, so a typed "29,96" can only mean 29.96.
+  const clean = text.trim().replace(/^(\D*\d+),(\d{2})(\D*)$/, "$1.$2$3").replace(/rs\.?|\b[A-Z]{3}\b|inr|[\p{Sc},\s]/giu, "");
   if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(clean)) return NaN;
   return Math.round(Number(clean) * 100);
 }
@@ -15,7 +23,7 @@ export function toInput(paise: number): string {
 }
 
 export function money(paise: number, currency = "INR", whole = false): string {
-  return new Intl.NumberFormat("en-IN", {
+  return new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", {
     style: "currency",
     currency,
     minimumFractionDigits: whole || paise % 100 === 0 ? 0 : 2,

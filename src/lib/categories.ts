@@ -1,3 +1,4 @@
+import { goodsInEnglish } from "./words";
 import type { Category, ItemKind } from "./types";
 
 // "Group: a, b, c"
@@ -124,7 +125,8 @@ const compiledBills = BILL_RULES.map(([id, docType, words]) => ({ id, docType, r
 
 /** `billCategory` breaks ties: "milk" in a cafe is still best filed with the cafe. */
 export function classifyItem(description: string, billCategory = ""): { categoryId: string; kind: ItemKind } {
-  const hit = compiled.find((r) => r.re.test(description));
+  const name = goodsInEnglish(description);
+  const hit = compiled.find((r) => r.re.test(name));
   const dining = billCategory.startsWith("food-dining");
   if (hit && !(dining && hit.kind !== "fee")) return { categoryId: hit.id, kind: hit.kind };
   if (dining) return { categoryId: hit?.id.startsWith("food-dining") ? hit.id : billCategory, kind: "food" };

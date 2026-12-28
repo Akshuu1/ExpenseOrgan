@@ -134,6 +134,7 @@ Montant                   29,96 EUR
     expect(x).toMatchObject({ merchant: "Zara Home", date: "2014-05-27", currency: "EUR", total: 2996, payMethod: "Card", issues: [] });
     expect(x.items.map((i) => i.total)).toEqual([1799, 399, 399, 399]);
     expect(x.items.slice(0, 3).map((i) => i.description)).toEqual(["DESODORISANT", "COSMETIQUES", "ENCENS"]);
+    expect(parseBill(zara.replace("(ISMETIQUES", "CISMETIQUES")).items[3].description).toBe("COSMETIQUES");
   });
 
   it("never treats a card slip, barcode or phone number as money", () => {
@@ -198,4 +199,53 @@ it("reads dates day-first and rejects impossible ones", () => {
   expect(findDate("5th Dec 2026")).toBe("2026-12-05");
   expect(findDate("Dec 5, 2026")).toBe("2026-12-05");
   expect(findDate("31/02/2026")).toBe("");
+});
+
+describe("bills in other languages", () => {
+  // Bills made up for this test. [language, currency, date, total, rows, shop, text]
+  const bills: [string, string, string, number, number, string, string][] = [
+    ["fr", "EUR", "2024-05-27", 1845, 3, "Boulangerie Martin", "Boulangerie Martin\n12 rue de Rivoli 75004 Paris\nDate: 27 mai 2024\nBaguette tradition  1,30 €\nFromage de chèvre  6,95 €\nTarte aux pommes  10,20 €\nTOTAL TTC  18,45 €\nEspèces  20,00\nRendu monnaie  1,55"],
+    ["de", "EUR", "2024-03-14", 124050, 2, "Müller Elektronik GmbH", "Müller Elektronik GmbH\nHauptstraße 12\nDatum: 14. März 2024\nBezeichnung  Menge  Preis  Betrag\nWaschmaschine Bosch  1  1.199,00  1.199,00\nKabel 3m  2  20,75  41,50\nGesamtbetrag  1.240,50 EUR\ninkl. 19% MwSt  198,06\nKartenzahlung  1.240,50"],
+    ["es", "EUR", "2024-08-05", 3370, 3, "Mercado San Juan", "Mercado San Juan\nCalle Mayor 8, Madrid\nFecha: 05/08/2024\nLeche entera  1,20\nAceite de oliva  12,50\nQueso manchego  20,00\nTOTAL A PAGAR  33,70 €\nTarjeta de crédito  33,70\nGracias"],
+    ["pl", "PLN", "2024-11-03", 5647, 3, "Sklep Kowalski", "Sklep Kowalski\nul. Długa 5, Kraków\nData: 03.11.2024\nChleb żytni  6,49 A\nMasło extra  9,98 A\nKawa mielona  40,00 B\nSUMA PLN  56,47\nGotówka  60,00\nReszta  3,53"],
+    ["ms", "IDR", "2024-07-12", 7800000, 3, "Rumah Makan Sederhana", "Rumah Makan Sederhana\nJl. Sudirman 20, Jakarta\nTanggal: 12 Juli 2024\nNasi Goreng  Rp 35.000\nAyam Bakar  Rp 38.000\nTeh Manis  Rp 5.000\nTotal Bayar  Rp 78.000\nTunai  Rp 100.000\nKembalian  Rp 22.000"],
+    ["hi", "INR", "2024-10-25", 124500, 3, "शर्मा किराना स्टोर", "शर्मा किराना स्टोर\nफोन: 9876543210\nदिनांक: 25/10/2024\nविवरण  मात्रा  दर  राशि\nबासमती चावल  5  120.00  600.00\nसरसों तेल  3  165.00  495.00\nचीनी  3  50.00  150.00\nकुल राशि  ₹1,245.00\nनकद  1,245.00"],
+    ["bn", "BDT", "2024-03-19", 56000, 2, "রহমান স্টোর", "রহমান স্টোর\nতারিখ: ১৯/০৩/২০২৪\nচাল  ৪২০.০০\nদুধ  ১৪০.০০\nসর্বমোট  ৳ ৫৬০.০০\nনগদ  ৫৬০.০০"],
+    ["ar", "AED", "2024-01-15", 7350, 3, "مطعم الشام", "مطعم الشام\nالتاريخ: 15/01/2024\nشاورما دجاج  25.00\nحمص بالطحينة  18.50\nعصير برتقال  30.00\nالإجمالي  73.50 درهم\nنقدا  100.00\nالباقي  26.50"],
+    ["ja", "JPY", "2024-05-27", 107800, 3, "さくらマート 新宿店", "さくらマート 新宿店\n2024年5月27日 18:42\nおにぎり鮭  ¥150\n牛乳  ¥228\n弁当セット  ¥700\n合計  ¥1,078\nお預り  ¥2,000\nお釣り  ¥922\nありがとうございました"],
+    ["zh", "CNY", "2024-11-11", 8650, 3, "永辉超市", "永辉超市\n日期: 2024-11-11\n商品名称  数量  单价  金额\n牛奶  2  12.50  25.00\n面包  1  11.50  11.50\n苹果  5  10.00  50.00\n合计  86.50元\n支付宝  86.50"],
+    ["ru", "RUB", "2024-05-08", 84550, 3, "Продукты у дома", "Продукты у дома\nДата: 08.05.2024\nМолоко 3,2%  95,50 руб\nХлеб ржаной  50,00 руб\nСыр российский  700,00 руб\nИТОГО К ОПЛАТЕ  845,50\nНаличными  1000,00\nСдача  154,50"],
+    ["th", "THB", "2024-08-12", 28500, 2, "ร้านอาหารบ้านสวน", "ร้านอาหารบ้านสวน\nวันที่: 12/08/2567\nผัดไทยกุ้งสด  165.00\nต้มยำกุ้ง  120.00\nรวมทั้งสิ้น  285.00 บาท\nเงินสด  300.00\nเงินทอน  15.00"],
+  ];
+  it.each(bills)("reads a %s bill in %s", (language, currency, date, total, rows, merchant, text) => {
+    const x = parseBill(text);
+    expect(x).toMatchObject({ language, currency, date, total, merchant, issues: [] });
+    expect(x.items).toHaveLength(rows);
+  });
+
+  it("files foreign goods in the right category but keeps their own names", () => {
+    const x = parseBill(bills[1][6]);
+    expect(x.items[0]).toMatchObject({ description: "Waschmaschine Bosch", categoryId: "electronics-appliances/washing-machines", kind: "product" });
+  });
+
+  it("understands German rows with a count underneath, returned bottles and tax digits", () => {
+    const x = parseBill("PENNY-MARKT GmbH\n40219 Düsseldorf\nEUR\nBrot  2,49 B\nHAUTKLAR 3IN1  5,98 A\n2 Stk x 2,99\nLEERGUT EINWEG  -2,00 A\nS U M M E  6,47\nGeg. BAR  10,00\nRückgeld BAR  3,53\n18.10.2014");
+    expect(x).toMatchObject({ total: 647, discount: 200, payMethod: "Cash", issues: [] });
+    expect(x.items.map((i) => [i.qty, i.unitPrice, i.total])).toEqual([[1, 249, 249], [2, 299, 598]]);
+  });
+
+  it("says so when the bill does not print its currency", () => {
+    const x = parseBill("Trattoria da Luigi\nData: 11/02/2024\nPizza  9,50\nVino rosso  18,00\nTOTALE COMPLESSIVO  27,50\nContanti  30,00\nResto  2,50");
+    expect(x.currency).toBe("EUR");
+    expect(x.issues.join()).toMatch(/our guess/);
+  });
+
+  it("does not take money handed over for the total", () => {
+    expect(parseBill("Corner Shop\nBread  40.00\nMilk  30.00\nEggs  50.00\nT~t@l\nCash  500.00").total).not.toBe(50000);
+  });
+
+  it("reads American dates month first, and only those", () => {
+    expect(parseBill("Green Diner\nDate: 05/07/2024\nBurger  $12.00\nTea  $8.00\nTotal  $20.00").date).toBe("2024-05-07");
+    expect(parseBill("Croma\nDate: 05/07/2024\nMouse  ₹500.00\nTotal  ₹500.00").date).toBe("2024-07-05");
+  });
 });

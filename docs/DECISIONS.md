@@ -10,6 +10,7 @@
 | Push reminders | Reminders in the app, plus a calendar file | Push to a closed app needs a server |
 | Total found by the word "Total" | Every hint votes: total lines, cash minus change, subtotal plus tax, sum of rows | One misread word or a lost decimal point no longer decides the amount |
 | Products and reminders added by hand | Saving a bill pre-ticks things you keep, and monthly bills, and deleting it offers to remove both | One entry should fill every screen, and a wrong one should be easy to undo |
+| One language and rupees | Bill words of about 30 languages are swapped for English ones first, then one set of rules reads them all. Reading models are 1 to 4 MB each and download only when a bill needs one | Adding a language is adding a word list, not new code |
 | Handwritten bills | Not supported | Free OCR is not reliable on handwriting |
 | Paid plans | Not built | Charging needs a payment gateway, which the plan excludes |
 

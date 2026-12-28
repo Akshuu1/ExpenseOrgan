@@ -2,6 +2,7 @@
 import { BASE } from "./brand";
 import { parseBill, trust } from "./parse";
 import type { Extraction } from "./types";
+import { billWords, LANGUAGES, looksEnglish } from "./words";
 
 // Reads a file on the user's own device. Nothing is uploaded, and it costs nothing to run.
 
@@ -62,6 +63,8 @@ async function pdfText(pdf: Pdf): Promise<string> {
     let line: typeof bits = [];
     const flush = () => {
       line.sort((a, b) => a.x - b.x);
+      // Arabic and Hebrew run from right to left.
+      if (line.filter((b) => /[\u0590-\u06ff]/.test(b.s)).length * 2 >= line.length) line.reverse().forEach((b) => { b.x = -b.x - b.w; });
       out.push(line.reduce((t, b, i) => {
         const gap = i ? b.x - (line[i - 1].x + line[i - 1].w) : 0;
         return t + (gap > b.h * 0.8 ? "  " : gap > b.h * 0.12 ? " " : "") + b.s;
@@ -177,46 +180,156 @@ async function prepare(source: Blob | HTMLCanvasElement, look: Look): Promise<HT
   return out;
 }
 
-/** Read the pages. If the result does not add up, read them once more another way and keep the better one. */
-async function ocr(pages: (Blob | HTMLCanvasElement)[], progress: Progress): Promise<Extraction> {
-  const { createWorker, PSM } = await import("tesseract.js");
-  let at = 0;
-  let message = "Reading the text";
-  const first = await Promise.all(pages.map((p) => prepare(p, "paper")));
-  const worker = await createWorker("eng", 1, {
-    workerPath: assets("vendor/tesseract/worker.min.js"),
-    corePath: assets("vendor/tesseract"),
-    langPath: assets("vendor/tesseract"),
-    logger: (m) => m.status === "recognizing text" && progress(message, (at + m.progress) / pages.length),
-  });
-  const read = async (canvases: HTMLCanvasElement[], mode: (typeof PSM)[keyof typeof PSM]) => {
-    await worker.setParameters({ tessedit_pageseg_mode: mode, preserve_interword_spaces: "1" });
-    const out: string[] = [];
-    for (at = 0; at < canvases.length; at++) out.push((await worker.recognize(canvases[at], { rotateAuto: true })).data.text);
-    return parseBill(out.join("\n"), "ocr");
-  };
+/** Turn a picture by a quarter, half or three quarters. */
+function turn(c: HTMLCanvasElement, degrees: number): HTMLCanvasElement {
+  const out = document.createElement("canvas");
+  const side = degrees % 180 !== 0;
+  out.width = side ? c.height : c.width;
+  out.height = side ? c.width : c.height;
+  const g = out.getContext("2d", { willReadFrequently: true })!;
+  g.translate(out.width / 2, out.height / 2);
+  g.rotate((degrees * Math.PI) / 180);
+  g.drawImage(c, -c.width / 2, -c.height / 2);
+  return out;
+}
+
+const paths = () => ({ workerPath: assets("vendor/tesseract/worker.min.js"), corePath: assets("vendor/tesseract"), langPath: assets("vendor/tesseract") });
+
+const SCRIPT_LANGUAGE: Record<string, string> = {
+  Arabic: "ar", Bengali: "bn", Cyrillic: "ru", Devanagari: "hi", Gujarati: "gu", Gurmukhi: "pa", Greek: "el", Han: "zh", HanS: "zh", HanT: "zh", Hangul: "ko", Hebrew: "he",
+  Japanese: "ja", Hiragana: "ja", Katakana: "ja", Kannada: "kn", Korean: "ko", Malayalam: "ml", Tamil: "ta", Telugu: "te", Thai: "th",
+};
+
+/** Which way up is the photo, and what kind of letters are on it? A good guess, but short bills can fool it. */
+async function look(page: HTMLCanvasElement): Promise<{ degrees: number; language: string; latin: boolean }> {
+  const { createWorker } = await import("tesseract.js");
+  const worker = await createWorker("osd", 0, { ...paths(), legacyCore: true, legacyLang: true });
   try {
-    const a = await read(first, PSM.SINGLE_BLOCK);
-    if (trust(a) >= 3) return a;
-    message = "Checking it a second way";
-    const b = await read(await Promise.all(pages.map((p) => prepare(p, "whole"))), PSM.SINGLE_COLUMN);
-    return trust(b) > trust(a) ? b : a;
+    const { data } = await worker.detect(page);
+    return {
+      degrees: data.orientation_degrees ?? 0,
+      language: SCRIPT_LANGUAGE[data.script ?? ""] ?? "",
+      latin: data.script === "Latin" && (data.script_confidence ?? 0) > 5,
+    };
+  } catch {
+    return { degrees: 0, language: "", latin: false }; // too little text to tell
   } finally {
     await worker.terminate();
   }
 }
 
-export async function readBill(file: Blob, progress: Progress): Promise<Extraction> {
+const digitsFirst = new Set(["ar", "he", "hi", "bn", "ta", "te", "kn", "ml", "gu", "pa", "th"]);
+
+/** Other scripts, in the order to try them when the letters could not be recognised. */
+const OTHER_SCRIPTS = ["hi", "zh", "th", "ar", "ko", "ja", "ta", "gu", "bn", "te", "ru", "kn", "ml", "he", "pa", "el"];
+
+/**
+ * Read the pages, starting with the English model, which also copes with most Latin letters.
+ * If that shows another language, or the result does not add up, read again with the right
+ * model, the right way up or a different clean-up, and keep the best.
+ */
+async function ocr(pages: (Blob | HTMLCanvasElement)[], progress: Progress, chosen = ""): Promise<Extraction> {
+  const { createWorker, PSM } = await import("tesseract.js");
+  let at = 0;
+  let message = "Reading the text";
+  let language = chosen;
+  let degrees = 0;
+  // Order matters. The Hindi, Arabic and similar models drop digits ("1,245" becomes ",245"), so English
+  // goes first and keeps the numbers right. Accents, Chinese, Japanese and Korean need their own model first.
+  const models = (id: string) => {
+    const own = LANGUAGES[id]?.model;
+    if (!own || own === "eng") return "eng";
+    return digitsFirst.has(id) ? `eng+${own}` : `${own}+eng`;
+  };
+  const pictures = async (style: Look) => (await Promise.all(pages.map((p) => prepare(p, style)))).map((c) => (degrees ? turn(c, degrees) : c));
+  const start = (id: string) => createWorker(models(id), 1, {
+    ...paths(),
+    logger: (m) => m.status === "recognizing text" && progress(message, (at + m.progress) / pages.length),
+  });
+  let worker = await start(language);
+  // A fresh engine each time. Switching languages inside one again and again corrupts its memory.
+  const change = async (id: string) => {
+    await worker.terminate();
+    worker = await start(id);
+  };
+  const read = async (style: Look) => {
+    const canvases = await pictures(style);
+    await worker.setParameters({ tessedit_pageseg_mode: style === "paper" ? PSM.SINGLE_BLOCK : PSM.SINGLE_COLUMN, preserve_interword_spaces: "1" });
+    const out: string[] = [];
+    for (at = 0; at < canvases.length; at++) {
+      out.push((await worker.recognize(canvases[at], { rotateAuto: true })).data.text);
+    }
+    return parseBill(out.join("\n"), "ocr", language);
+  };
+  const better = (a: Extraction, b: Extraction) => (trust(b) > trust(a) ? b : a);
+  try {
+    let best = await read("paper");
+    const foreign = (x: Extraction) => (x.language && x.language !== "en" ? x.language : "");
+    const readable = (x: Extraction) => foreign(x) !== "" || looksEnglish(x.text);
+    let scripts: string[] = [];
+    if (!chosen && !readable(best)) {
+      message = "Checking which way up it is, and the language";
+      progress(message);
+      const page = (await pictures("paper"))[0];
+      const seen = await look(page);
+      if (!seen.latin) scripts = [...new Set([seen.language, ...OTHER_SCRIPTS])].filter(Boolean);
+      // Receipts are tall. A wide one is probably on its side, whatever the check says.
+      const turns = [...new Set([seen.degrees, ...(page.width > page.height * 1.2 ? [90, 270] : [])])].filter(Boolean);
+      for (const t of turns) {
+        degrees = t;
+        const turned = await read("paper");
+        if (readable(turned)) {
+          best = turned;
+          break;
+        }
+        degrees = 0;
+      }
+    }
+    let found = foreign(best);
+    if (!chosen && !found && !readable(best)) {
+      for (const [i, id] of scripts.entries()) {
+        message = `Trying other languages, ${i + 1} of ${scripts.length}`;
+        progress(message);
+        language = id;
+        await change(id);
+        const own = await read("paper");
+        if (billWords(own.text, id) < 2) continue;
+        [best, found] = [own, id];
+        break;
+      }
+      if (!found) {
+        language = "";
+        await change("");
+      }
+    } else if (!chosen && found && LANGUAGES[found].model) {
+      language = found;
+      message = `Reading it in ${LANGUAGES[found].name}`;
+      progress(message);
+      await change(found);
+      const own = await read("paper");
+      // Its own model gets names and accents right, so it wins a tie.
+      best = trust(own) >= trust(best) - 0.5 ? own : best;
+    }
+    if (trust(best) >= 3) return best;
+    message = "Checking it a second way";
+    return better(best, await read("whole"));
+  } finally {
+    await worker.terminate();
+  }
+}
+
+/** `language` is set only when the person picked one; otherwise it is worked out from the bill. */
+export async function readBill(file: Blob, progress: Progress, language = ""): Promise<Extraction> {
   const type = await sniff(file);
   if (type === "pdf") {
     progress("Opening the PDF");
     const pdf = await openPdf(file);
     const text = await pdfText(pdf);
-    if (text.replace(/\s/g, "").length > 60) return parseBill(text, "pdf-text");
+    if (text.replace(/\s/g, "").length > 60) return parseBill(text, "pdf-text", language);
     progress("This PDF is a scan, so reading it as a picture", 0);
     const pages: HTMLCanvasElement[] = [];
     for (let n = 1; n <= Math.min(pdf.numPages, MAX_PAGES); n++) pages.push(await renderPage(pdf, n, 1800));
-    return ocr(pages, progress);
+    return ocr(pages, progress, language);
   }
   progress("Cleaning up the photo", 0);
   try {
@@ -224,5 +337,5 @@ export async function readBill(file: Blob, progress: Progress): Promise<Extracti
   } catch {
     throw new Error(type === "heic" ? "This browser cannot open HEIC photos. Safari can, or save the photo as JPG first." : "This picture could not be opened. It may be damaged.");
   }
-  return ocr([file], progress);
+  return ocr([file], progress, language);
 }

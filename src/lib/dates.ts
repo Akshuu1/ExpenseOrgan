@@ -19,6 +19,7 @@ export function today(): string {
 
 export function makeDate(y: number, m: number, d: number): string {
   if (y < 100) y += 2000;
+  if (y > 2500 && y < 2643) y -= 543; // Thai calendar
   if (y < 1990 || y > 2100 || m < 1 || m > 12 || d < 1 || d > daysInMonth(y, m)) return "";
   return `${y}-${pad(m)}-${pad(d)}`;
 }

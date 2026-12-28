@@ -1,18 +1,25 @@
 "use client";
 import { Trash2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
 import { DocView } from "@/components/doc-view";
 import { RecordForm } from "@/components/record-form";
-import { Button, Empty, LinkButton, Notice, Page, say, useBusy } from "@/components/ui";
+import { Button, Empty, LinkButton, Notice, Page, Pick, say, useBusy } from "@/components/ui";
 import { blankTransaction } from "@/lib/import";
 import { CURRENCIES } from "@/lib/money";
+import { readAgain } from "@/lib/intake";
 import { commit, deleteDocOps, settingsOf, useDB } from "@/lib/store";
 import type { Transaction } from "@/lib/types";
+import { LANGUAGES } from "@/lib/words";
+
+const CHOICES = Object.entries(LANGUAGES).map(([id, l]) => [id, l.name] as const).sort((a, b) => a[1].localeCompare(b[1]));
 
 export default function Review() {
   const db = useDB();
   const router = useRouter();
   const [busy, run] = useBusy();
+  const [reading, setReading] = useState("");
+  const [times, setTimes] = useState(0); // a new reading needs a fresh form
   const id = useSearchParams().get("doc");
   const doc = db.docs.find((d) => d.id === id);
   if (!doc || doc.status !== "review") return <Page title="Review a bill"><Empty title="Nothing to review here" action={<LinkButton href="/add" look="main">Add a bill</LinkButton>}>This bill has been saved or removed.</Empty></Page>;
@@ -31,6 +38,17 @@ export default function Review() {
     }),
   };
 
+  const again = (language: string) => run(async () => {
+    setReading("Opening the bill");
+    try {
+      const undo = await readAgain(doc, language, (m, f) => setReading(f === undefined ? m : `${m}, ${Math.round(f * 100)}%`));
+      setTimes((n) => n + 1);
+      say(`Read again in ${LANGUAGES[language].name}`, async () => { await undo(); setTimes((n) => n + 1); });
+    } finally {
+      setReading("");
+    }
+  });
+
   return (
     <Page
       title="Check this bill"
@@ -40,11 +58,14 @@ export default function Review() {
       <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <div className="lg:sticky lg:top-6">
           <DocView doc={doc} tall />
+          <div className="mt-4">
+            <Pick label="Bill language" value={x?.language ?? "en"} onChange={(v) => void again(v)} options={CHOICES} hint={<span role="status">{reading || "Wrong language? Pick the right one and we read it again."}</span>} />
+          </div>
           {x && <details className="mt-2"><summary className="flex min-h-11 items-center font-semibold text-blue">Text we read</summary><pre className="max-h-72 overflow-auto rounded-xl bg-wash p-4 text-sm whitespace-pre-wrap">{x.text || "Nothing readable."}</pre></details>}
         </div>
         <div>
           {!x && <div className="mb-6"><Notice>We could not read this one, but the original is safe. Fill in what you need.</Notice></div>}
-          <RecordForm key={doc.id} initial={initial} extraction={x} docId={doc.id} isNew />
+          <RecordForm key={`${doc.id}-${times}`} initial={initial} extraction={x} docId={doc.id} isNew />
         </div>
       </div>
     </Page>

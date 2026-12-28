@@ -6,7 +6,7 @@ import { Button, Dialog, Notice, Page, Pick, say, Section, Text, useBusy } from 
 import { makeBackup, restoreBackup } from "@/lib/backup";
 import { today } from "@/lib/dates";
 import { download } from "@/lib/files";
-import { CURRENCIES } from "@/lib/money";
+import { CURRENCY_CHOICES } from "@/lib/money";
 import { sampleData } from "@/lib/sample";
 import { allCategories, commit, deleteDocOps, eraseAll, newId, settingsOf, TABLES, useDB, type Op } from "@/lib/store";
 
@@ -49,7 +49,7 @@ export default function SettingsPage() {
       <Section title="You">
         <form className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_auto]" onSubmit={(e) => { e.preventDefault(); void put({ name: name.trim() }); }}>
           <Text label="Name" value={name} onChange={setName} />
-          <Pick label="Main currency" value={me.currency} onChange={(currency) => put({ currency })} options={CURRENCIES.map((c) => [c, c] as const)} />
+          <Pick label="Main currency" value={me.currency} onChange={(currency) => put({ currency })} options={CURRENCY_CHOICES} />
           <Button type="submit" disabled={busy || name.trim() === me.name}>Save name</Button>
         </form>
         <p className="mt-2 text-sm text-soft">Records keep the currency they were made in. Totals only count your main currency.</p>

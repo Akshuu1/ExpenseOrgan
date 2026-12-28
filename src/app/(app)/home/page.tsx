@@ -6,7 +6,7 @@ import { RankBars, TrendBars } from "@/components/charts";
 import { ProductPhoto } from "@/components/product-photo";
 import { BillRow, ReminderRow } from "@/components/lists";
 import { Button, LinkButton, Page, Pick, Roll, say, Section, Text, useBusy } from "@/components/ui";
-import { CURRENCIES, money } from "@/lib/money";
+import { CURRENCY_CHOICES, money } from "@/lib/money";
 import { allReminders, dueNow, warrantyStatus } from "@/lib/reminders";
 import { byCategory, inRange, owed, presetRange, spent, trend, type Preset } from "@/lib/reports";
 import { sampleData } from "@/lib/sample";
@@ -97,7 +97,7 @@ function Welcome() {
       <p className=" max-w-[60ch] text-soft">No account needed. Everything you add stays in this browser, on this device.</p>
       <form className="mt-7 grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void start(false); }}>
         <Text label="Your name (optional)" autoComplete="given-name" value={name} onChange={setName} />
-        <Pick label="Currency" value={currency} onChange={setCurrency} options={CURRENCIES.map((c) => [c, c] as const)} />
+        <Pick label="Currency" value={currency} onChange={setCurrency} options={CURRENCY_CHOICES} />
         <div className="mt-2 flex flex-wrap gap-3 sm:col-span-2">
           <Button look="main" type="submit" disabled={busy}>Start fresh</Button>
           <Button disabled={busy} onClick={() => start(true)}>Look around with sample records</Button>

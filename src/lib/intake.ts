@@ -1,6 +1,6 @@
 "use client";
 import { ACCEPT, MAX_MB, readBill, sha256, sniff } from "./read";
-import { commit, getState, newId, type Op } from "./store";
+import { commit, getFile, getState, newId, type Op } from "./store";
 import type { Doc, DocLink } from "./types";
 
 const TYPES = { pdf: "application/pdf", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic" };
@@ -43,5 +43,13 @@ export async function takeIn(file: File, progress: (m: string, f?: number) => vo
   const doc: Doc = { id, name: file.name || "Bill", mime: TYPES[type], size: file.size, hash, uploadedAt: new Date().toISOString(), status: "review", extraction };
   await commit([{ table: "docs", put: doc }, { table: "files", put: { id, blob: new Blob([file], { type: TYPES[type] }) } }]);
   return { docId: id, again: false, problem };
+}
+
+/** Read a waiting bill once more, in the language the person picked. Returns a way to undo it. */
+export async function readAgain(doc: Doc, language: string, progress: (m: string, f?: number) => void) {
+  const file = await getFile(doc.id);
+  if (!file) throw new Error("the original is missing on this device");
+  const extraction = await readBill(file, progress, language);
+  return commit([{ table: "docs", put: { ...doc, extraction } }]);
 }
 export { ACCEPT };

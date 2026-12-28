@@ -7,7 +7,7 @@ import { classifyItem, isKept, isMonthly } from "@/lib/categories";
 import { addDays, addMonths, nextOccurrence, pretty, today } from "@/lib/dates";
 import { findDuplicates } from "@/lib/duplicates";
 import { ACCEPT, attachOps } from "@/lib/intake";
-import { CURRENCIES, money, toInput, toPaise } from "@/lib/money";
+import { CURRENCY_CHOICES, money, toInput, toPaise } from "@/lib/money";
 import { commit, newId, settingsOf, useDB, type Op } from "@/lib/store";
 import type { Certainty, Extraction, Item, ItemKind, Transaction, TxType } from "@/lib/types";
 import { Amount, Area, Button, CategoryPick, Check, cx, Field, Notice, Pick, say, Text, useBusy } from "./ui";
@@ -259,7 +259,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
         </div>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <Pick label="Type" value={t.type} onChange={(v) => up({ type: v as TxType })} options={TYPES} hint="Refunds and credits are subtracted from spending." />
-          <Pick label="Currency" value={t.currency} onChange={(currency) => up({ currency })} options={CURRENCIES.map((x) => [x, x] as const)} />
+          <Pick label="Currency" value={t.currency} onChange={(currency) => up({ currency })} options={CURRENCY_CHOICES} />
           <Text label="Invoice number" value={t.invoiceNo} onChange={(invoiceNo) => up({ invoiceNo })} />
           <Text label="GSTIN" value={t.gstin} onChange={(gstin) => up({ gstin: gstin.toUpperCase() })} />
           <Text label="Billing period" value={t.period} onChange={(period) => up({ period })} placeholder="1 Nov to 30 Nov" />
