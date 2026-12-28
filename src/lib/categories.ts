@@ -1,0 +1,137 @@
+import type { Category, ItemKind } from "./types";
+
+// "Group: a, b, c"
+const TREE = `
+Shopping & fashion: Clothing, Footwear, Bags, Jewellery, Accessories, Watches, Laundry & dry cleaning, Alterations
+Electronics & appliances: Smartphones, Laptops, Tablets, Cameras, Headphones, Televisions, Refrigerators, Washing machines, Air conditioners, Kitchen appliances, Device accessories
+Grocery & household: Fruits & vegetables, Food & groceries, Dairy, Packaged food, Cleaning products, Household supplies
+Food & dining: Restaurants, Cafes, Food delivery, Takeaway, Bakery, Snacks, Beverages
+Home & furniture: Furniture, Decor, Kitchenware, Bedding, Home improvement, Electrical supplies, Plumbing
+Transport & vehicles: Fuel, Public transport, Taxi & ride-hailing, Parking, Tolls, Vehicles, Vehicle servicing, Vehicle repairs, Vehicle accessories
+Bills & utilities: Electricity, Water, Gas, Internet & broadband, Mobile, DTH, Other utilities
+Health & personal care: Pharmacy, Medical, Dental, Salon & grooming, Personal care, Fitness
+Education: Books, Stationery, School fees, College fees, Courses, Exam fees
+Travel: Flights, Trains, Buses, Hotels, Local transport, Travel activities
+Home & living: Rent, Maintenance charges, Domestic help, Home cleaning, Repairs, Installation, Pest control, Security
+Entertainment & subscriptions: Streaming, Music, Gaming, Events, Cinema, Software, Memberships
+Other: Gifts, Donations, Delivery & fees, Miscellaneous
+`;
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
+
+export const CATEGORIES: Category[] = TREE.trim()
+  .split("\n")
+  .flatMap((row) => {
+    const [group, subs] = row.split(": ");
+    const parentId = slug(group);
+    return [
+      { id: parentId, name: group, parentId: null },
+      ...subs.split(", ").map((name) => ({ id: `${parentId}/${slug(name)}`, name, parentId })),
+    ];
+  });
+
+export const UNSORTED = "other/miscellaneous";
+
+export function categoryName(all: Category[], id: string): string {
+  return all.find((c) => c.id === id)?.name ?? "Uncategorised";
+}
+export function groupOf(all: Category[], id: string): Category {
+  const c = all.find((x) => x.id === id);
+  const parent = c?.parentId ? all.find((x) => x.id === c.parentId) : c;
+  return parent ?? { id: "other", name: "Other", parentId: null };
+}
+
+// Keyword rules, most specific first. Each word is matched from the start of a word.
+// This list is the whole "AI": plain, testable, free to run, and easy to extend.
+const RULES: [string, ItemKind, string][] = [
+  ["home-living/installation", "service", "installation|installing|demo charge"],
+  ["shopping-fashion/alterations", "service", "alteration|stitching|tailor|hemming"],
+  ["other/delivery-fees", "fee", "service charge|delivery|shipping|packing|packaging charge|convenience fee|platform fee|handling|carry bag|surge"],
+  ["transport-vehicles/vehicle-servicing", "service", "car service|bike service|vehicle service|engine oil|oil filter|wheel align|wheel balanc|car wash"],
+  ["home-living/repairs", "service", "repair|labour|labor|gas refill|gas charging|compressor|pcb|service visit|visit charge|spare|technician"],
+  ["electronics-appliances/device-accessories", "product", "extension board|charger|cable|adapter|power bank|mouse|keyboard|stabilizer|stabiliser|usb|memory card|screen guard|phone case|laptop bag"],
+  ["electronics-appliances/laptops", "product", "laptop|macbook|notebook pc|thinkpad|ideapad|vivobook|chromebook"],
+  ["electronics-appliances/smartphones", "product", "smartphone|iphone|galaxy s|galaxy a|galaxy m|redmi|oneplus|realme|pixel|mobile phone|5g phone"],
+  ["electronics-appliances/tablets", "product", "ipad|tablet pc|galaxy tab"],
+  ["electronics-appliances/headphones", "product", "headphone|earphone|earbud|airpods|headset|airdopes"],
+  ["electronics-appliances/televisions", "product", "television|smart tv|led tv|oled|qled"],
+  ["electronics-appliances/refrigerators", "product", "refrigerator|fridge|freezer"],
+  ["electronics-appliances/washing-machines", "product", "washing machine|washer|dryer"],
+  ["electronics-appliances/air-conditioners", "product", "air conditioner|split ac|window ac|inverter ac|air cooler"],
+  ["electronics-appliances/cameras", "product", "camera|dslr|gopro"],
+  ["electronics-appliances/kitchen-appliances", "product", "microwave|mixer|grinder|oven|toaster|kettle|induction|air fryer|chimney|dishwasher|water purifier|juicer"],
+  ["home-furniture/furniture", "product", "sofa|mattress|wardrobe|dining table|study table|office chair|chair|bookshelf|bed frame|recliner"],
+  ["home-furniture/bedding", "product", "bedsheet|bed sheet|pillow|blanket|quilt|curtain"],
+  ["home-furniture/kitchenware", "product", "cookware|kadai|tawa|pressure cooker|utensil|bottle|lunch box|crockery"],
+  ["home-furniture/electrical-supplies", "product", "led bulb|bulb|ceiling fan|switch|mcb|wire"],
+  ["shopping-fashion/footwear", "product", "shoe|sneaker|sandal|slipper|chappal|heels|boots|footwear"],
+  ["shopping-fashion/clothing", "product", "shirt|t-shirt|tshirt|tee|jean|trouser|kurta|kurti|saree|dress|jacket|hoodie|sweater|shorts|skirt|legging|top|blazer|socks|lehenga|dupatta"],
+  ["shopping-fashion/bags", "product", "handbag|backpack|wallet|trolley bag|suitcase|tote"],
+  ["shopping-fashion/jewellery", "product", "necklace|earring|bracelet|gold ring|bangle|jewel"],
+  ["shopping-fashion/watches", "product", "watch|smartwatch"],
+  ["shopping-fashion/accessories", "product", "belt|cap|sunglass|scarf|tie"],
+  ["health-personal-care/pharmacy", "consumable", "tablet|tab|capsule|syrup|paracetamol|dolo|crocin|ointment|pharmacy|medicine|strip"],
+  ["health-personal-care/personal-care", "consumable", "shampoo|soap|toothpaste|face wash|sanitary|deodorant|conditioner|moisturi|sunscreen|razor|toothbrush"],
+  ["grocery-household/cleaning-products", "consumable", "detergent|surf excel|vim|harpic|lizol|phenyl|dishwash|floor cleaner"],
+  ["grocery-household/household-supplies", "consumable", "tissue|garbage bag|foil|napkin|battery|agarbatti"],
+  ["grocery-household/dairy", "consumable", "milk|curd|paneer|butter|cheese|ghee|dahi|yogurt|amul"],
+  ["grocery-household/fruits-vegetables", "consumable", "onion|potato|tomato|banana|apple|mango|spinach|carrot|vegetable|fruit|lemon|ginger|garlic|coriander"],
+  ["food-dining/beverages", "food", "coffee|cappuccino|latte|tea|chai|lassi|juice|soda|cola|coke|mocktail|beer|lime|smoothie|mineral water|cold drink"],
+  ["food-dining/bakery", "food", "cake|pastry|croissant|muffin"],
+  ["food-dining/restaurants", "food", "biryani|naan|roti|dosa|idli|thali|curry|pizza|burger|pasta|noodle|momos|masala|tikka|sandwich|fried rice|paratha|manchurian|kebab|starter|dal|gulab jamun|ice cream"],
+  ["grocery-household/packaged-food", "consumable", "biscuit|chips|maggi|cornflakes|namkeen|chocolate|bread|cereal|jam|sauce"],
+  ["grocery-household/food-groceries", "consumable", "rice|atta|flour|sugar|salt|toor|oil|besan|egg|spice|turmeric|chilli|poha|rava"],
+  ["education/stationery", "consumable", "pen|pencil|notebook|stapler|marker|eraser"],
+  ["education/books", "product", "book|novel|textbook"],
+  ["transport-vehicles/fuel", "consumable", "petrol|diesel|cng|fuel"],
+];
+
+// Whole-bill rules: the merchant or the wording says what kind of bill this is.
+const BILL_RULES: [string, string, string][] = [
+  ["bills-utilities/electricity", "Utility bill", "bescom|electricity|discom|msedcl|mahavitaran|tata power|bses|torrent power|tangedco|kseb|adani electricity|units consumed|kwh|energy charge"],
+  ["bills-utilities/water", "Utility bill", "water board|bwssb|jal board|water supply|water bill"],
+  ["bills-utilities/gas", "Utility bill", "indane|hp gas|bharat gas|piped gas|igl|mahanagar gas|lpg"],
+  ["bills-utilities/internet-broadband", "Utility bill", "broadband|fiber|fibre|act fibernet|hathway|internet bill|wi-fi"],
+  ["bills-utilities/mobile", "Utility bill", "postpaid|prepaid recharge|mobile bill|recharge|vodafone|airtel mobile|jio prepaid"],
+  ["bills-utilities/dth", "Utility bill", "tata play|dish tv|d2h|dth"],
+  ["entertainment-subscriptions/streaming", "Subscription receipt", "netflix|hotstar|prime video|sonyliv|zee5|youtube premium"],
+  ["entertainment-subscriptions/music", "Subscription receipt", "spotify|gaana|jiosaavn|apple music"],
+  ["entertainment-subscriptions/software", "Subscription receipt", "adobe|microsoft 365|google one|icloud|github|notion"],
+  ["health-personal-care/fitness", "Subscription receipt", "gym|fitness|cult.fit|yoga"],
+  ["entertainment-subscriptions/cinema", "Travel receipt", "pvr|inox|cinepolis|bookmyshow"],
+  ["travel/flights", "Travel receipt", "indigo|air india|akasa|spicejet|boarding pass|pnr|flight"],
+  ["travel/trains", "Travel receipt", "irctc|railway"],
+  ["travel/hotels", "Travel receipt", "hotel stay|room rent|check-in|check in date|oyo"],
+  ["transport-vehicles/taxi-ride-hailing", "Travel receipt", "uber|ola cab|rapido|trip fare|ride fare"],
+  ["transport-vehicles/fuel", "Shopping receipt", "petrol pump|indian oil|bharat petroleum|hindustan petroleum|petrol|diesel"],
+  ["home-living/repairs", "Repair invoice", "service centre|service center|repair|job card|job sheet|technician"],
+  ["food-dining/food-delivery", "Restaurant receipt", "swiggy|zomato"],
+  ["food-dining/cafes", "Restaurant receipt", "cafe|coffee|starbucks"],
+  ["food-dining/restaurants", "Restaurant receipt", "restaurant|kitchen|dhaba|bhavan|biryani|fssai.*table|table no|covers|dine in|dine-in|kot"],
+  ["health-personal-care/pharmacy", "Shopping receipt", "pharmacy|medical store|medicals|chemist|apollo|medplus|netmeds"],
+  ["grocery-household/food-groceries", "Grocery bill", "supermarket|super market|kirana|grocery|provision|dmart|d-mart|more retail|reliance fresh|bigbasket|blinkit|zepto|nature's basket|spencer"],
+  ["shopping-fashion/clothing", "Shopping receipt", "zara|h&m|westside|zudio|pantaloons|lifestyle|myntra|garments|textiles|fashion|apparel|boutique"],
+  ["electronics-appliances", "Retail invoice", "croma|reliance digital|vijay sales|electronics|samsung|lg electronics|imei"],
+  ["home-furniture/furniture", "Retail invoice", "ikea|pepperfry|urban ladder|furniture"],
+];
+
+// Short words must match whole ("cap" is not "capsule"); longer ones may be stems ("jewel" -> "jewellery").
+const matcher = (words: string) =>
+  new RegExp(`(?:^|[^a-z])(?:${words.split("|").map((w) => (w.length <= 5 ? `${w}(?:e?s)?(?![a-z])` : w)).join("|")})`, "i");
+const compiled = RULES.map(([id, kind, words]) => ({ id, kind, re: matcher(words) }));
+const compiledBills = BILL_RULES.map(([id, docType, words]) => ({ id, docType, re: matcher(words) }));
+
+/** `billCategory` breaks ties: "milk" in a cafe is still best filed with the cafe. */
+export function classifyItem(description: string, billCategory = ""): { categoryId: string; kind: ItemKind } {
+  const hit = compiled.find((r) => r.re.test(description));
+  const dining = billCategory.startsWith("food-dining");
+  if (hit && !(dining && hit.kind !== "fee")) return { categoryId: hit.id, kind: hit.kind };
+  if (dining) return { categoryId: hit?.id.startsWith("food-dining") ? hit.id : billCategory, kind: "food" };
+  return { categoryId: billCategory || UNSORTED, kind: "other" };
+}
+
+export function classifyBill(merchant: string, text: string): { categoryId: string; docType: string } {
+  // The shop's own name is far better evidence than any word further down the page.
+  const hit = compiledBills.find((r) => r.re.test(merchant)) ?? compiledBills.find((r) => r.re.test(text));
+  return hit ? { categoryId: hit.id, docType: hit.docType } : { categoryId: "", docType: "Other" };
+}

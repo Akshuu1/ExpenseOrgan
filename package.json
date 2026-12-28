@@ -1,0 +1,44 @@
+{
+  "name": "ownly",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "predev": "node scripts/vendor.mjs",
+    "dev": "next dev",
+    "prebuild": "node scripts/vendor.mjs",
+    "build": "next build",
+    "preview": "npx serve out",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource-variable/anek-latin": "^6.0.1",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "fflate": "^0.8.4",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
+    "lucide-react": "^1.96.0",
+    "next": "16.5.3",
+    "pdfjs-dist": "^6.5.438",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "read-excel-file": "^9.3.33",
+    "tesseract.js": "^7.0.0",
+    "write-excel-file": "^4.1.24"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.4.0",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.3",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

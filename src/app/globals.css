@@ -1,0 +1,102 @@
+@import "tailwindcss";
+@import "@fontsource-variable/anek-latin/wdth.css";
+
+/* The palette is an Indian bill book: ballpoint blue, and the white, pink and yellow
+   copies. Blue acts, pink is things you own, yellow is what needs attention. */
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#ffffff, #101122);
+  --wash: light-dark(#f3f2ee, #1a1b30);
+  --ink: light-dark(#14152b, #f1f1f8);
+  --soft: light-dark(#575970, #a9abc4);
+  --line: light-dark(#dddce3, #323450);
+  --edge: light-dark(#8a8ba0, #6d7092);
+  --blue: light-dark(#2336d9, #8b98ff);
+  --on-blue: light-dark(#ffffff, #0d0f2b);
+  --field: light-dark(#2336d9, #1c2796);
+  --on-field: #ffffff;
+  --field-soft: #ced4ff;
+  --pink: light-dark(#ffcfe0, #52223a);
+  --on-pink: light-dark(#4a0a26, #ffd9e7);
+  --yellow: light-dark(#ffe55c, #4d430c);
+  --on-yellow: light-dark(#3a3000, #ffee9c);
+  --red: light-dark(#b3142f, #ff8f9f);
+  --green: light-dark(#0d6b45, #6fdcab);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-paper: var(--paper);
+  --color-wash: var(--wash);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-blue: var(--blue);
+  --color-on-blue: var(--on-blue);
+  --color-field: var(--field);
+  --color-on-field: var(--on-field);
+  --color-field-soft: var(--field-soft);
+  --color-pink: var(--pink);
+  --color-on-pink: var(--on-pink);
+  --color-yellow: var(--yellow);
+  --color-on-yellow: var(--on-yellow);
+  --color-red: var(--red);
+  --color-green: var(--green);
+  --font-sans: "Anek Latin Variable", system-ui, sans-serif;
+}
+
+@layer base {
+  html { background: var(--paper); color: var(--ink); -webkit-text-size-adjust: 100%; }
+  body { font-family: var(--font-sans); font-size: 1.0625rem; line-height: 1.45; caret-color: var(--blue); }
+  ::selection { background: var(--yellow); color: var(--on-yellow); }
+  :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+  .on-field :focus-visible { outline-color: #fff; }
+  h1, h2, h3 { font-stretch: 112%; font-weight: 700; line-height: 1.12; letter-spacing: -0.015em; text-wrap: balance; }
+  button, [role="button"], summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  a { text-underline-offset: 0.2em; }
+  dialog { margin: auto; color: inherit; }
+  dialog::backdrop { background: rgb(12 13 34 / 0.55); }
+}
+
+@layer components {
+  .num { font-variant-numeric: tabular-nums; }
+  .control {
+    width: 100%; min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--edge); border-radius: 0.5rem;
+    background: var(--paper); color: var(--ink); font-size: 1.0625rem; line-height: 1.4;
+  }
+  .control:hover { border-color: var(--ink); }
+  .control:focus { outline: 3px solid var(--blue); outline-offset: 0; }
+  .control[aria-invalid="true"] { border-color: var(--red); border-width: 2px; }
+  .control::placeholder { color: var(--soft); opacity: 1; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; padding: 0.45rem 1.1rem;
+    border-radius: 0.5rem; font-weight: 600; line-height: 1.2; white-space: nowrap; transition: background-color 0.15s, color 0.15s, transform 0.15s;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { opacity: 0.5; }
+  .btn-main { background: var(--blue); color: var(--on-blue); }
+  .btn-main:hover:not(:disabled) { background: color-mix(in oklab, var(--blue), var(--ink) 25%); }
+  .btn-line { border: 1px solid var(--edge); color: var(--ink); }
+  .btn-line:hover:not(:disabled) { background: var(--wash); border-color: var(--ink); }
+  .btn-text { color: var(--blue); padding-inline: 0.5rem; }
+  .btn-text:hover:not(:disabled) { text-decoration: underline; }
+  .btn-red { background: var(--red); color: var(--paper); }
+  .link { color: var(--blue); font-weight: 600; }
+  .link:hover { text-decoration: underline; }
+  .rows > * + * { border-top: 1px solid var(--line); }
+  /* Torn paper edge, used only on receipts. */
+  .torn {
+    --t: 7px; padding-bottom: calc(var(--t) + 1.25rem);
+    mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--t) + 0.5px) no-repeat, conic-gradient(from 135deg at top, #000 90deg, #0000 0) bottom / calc(var(--t) * 2) var(--t) repeat-x;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

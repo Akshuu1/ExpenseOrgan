@@ -1,0 +1,280 @@
+"use client";
+import { Paperclip, Plus, Trash2, X } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { classifyItem } from "@/lib/categories";
+import { addDays, addMonths, nextOccurrence, pretty } from "@/lib/dates";
+import { findDuplicates } from "@/lib/duplicates";
+import { ACCEPT, attachOps } from "@/lib/intake";
+import { CURRENCIES, money, toInput, toPaise } from "@/lib/money";
+import { commit, newId, useDB, type Op } from "@/lib/store";
+import type { Certainty, Extraction, Item, ItemKind, Transaction, TxType } from "@/lib/types";
+import { Amount, Area, Button, CategoryPick, Check, cx, Field, Notice, Pick, say, Text, useBusy } from "./ui";
+
+export const METHODS = ["UPI", "Card", "Cash", "Net banking", "Wallet", "Cheque"];
+export const TYPES: [TxType, string][] = [["purchase", "Purchase"], ["expense", "Expense"], ["refund", "Refund"], ["credit", "Credit or adjustment"]];
+export const KINDS: [ItemKind, string][] = [["product", "Product"], ["consumable", "Consumable"], ["food", "Food"], ["service", "Service"], ["fee", "Fee"], ["utility", "Utility charge"], ["other", "Other"]];
+
+type Track = "no" | "one" | "each";
+type Row = { id: string; description: string; kind: ItemKind; categoryId: string; qty: string; unit: string; unitPrice: string; discount: number; tax: number; total: string; track: Track; serial: string; warranty: string; check: boolean; tracked: boolean };
+
+const rowFrom = (i: Partial<Row>): Row => ({ id: newId(), description: "", kind: "other", categoryId: "", qty: "1", unit: "", unitPrice: "", discount: 0, tax: 0, total: "", track: "no", serial: "", warranty: "", check: false, tracked: false, ...i });
+
+/** Amount text to paise; blank counts as zero, nonsense as NaN. */
+const paise = (t: string) => (t.trim() ? toPaise(t) : 0);
+const zero = (n: number) => (Number.isNaN(n) ? 0 : n);
+
+export type RecordFormProps = {
+  initial: Transaction;
+  items?: Item[];
+  extraction?: Extraction | null;
+  docId?: string; // the bill being reviewed
+  isNew: boolean;
+};
+
+export function RecordForm({ initial, items = [], extraction, docId, isNew }: RecordFormProps) {
+  const db = useDB();
+  const router = useRouter();
+  const [busy, run] = useBusy();
+  const [id] = useState(() => initial.id || newId());
+  const [t, setT] = useState(initial);
+  const [amt, setAmt] = useState(() => ({ total: toInput(initial.total), discount: toInput(initial.discount), tax: toInput(initial.tax), charges: toInput(initial.charges), roundOff: toInput(initial.roundOff), paid: toInput(initial.amountPaid) }));
+  const [rows, setRows] = useState<Row[]>(() => items.map((i) => rowFrom({
+    id: i.id, description: i.description, kind: i.kind, categoryId: i.categoryId, qty: String(i.qty), unit: i.unit, unitPrice: toInput(i.unitPrice), discount: i.discount, tax: i.tax, total: toInput(i.total),
+    tracked: db.products.some((p) => p.itemId === i.id),
+  })).concat((extraction?.items ?? []).map((i) => rowFrom({
+    description: i.description, kind: i.kind, categoryId: i.categoryId, qty: String(i.qty), unit: i.unit, unitPrice: toInput(i.unitPrice), total: toInput(i.total), serial: i.serial, warranty: i.warrantyMonths ? String(i.warrantyMonths) : "", check: i.check,
+  }))));
+  const [files, setFiles] = useState<File[]>([]);
+  const [repairOf, setRepairOf] = useState(() => db.repairs.find((r) => r.transactionId === initial.id && initial.id)?.productId ?? "");
+  const [more, setMore] = useState(!isNew || !!docId);
+  const [tried, setTried] = useState(false);
+
+  const up = (p: Partial<Transaction>) => setT((x) => ({ ...x, ...p }));
+  const money_ = (n: number) => money(n, t.currency);
+
+  const setRow = (rid: string, p: Partial<Row>) => setRows((rs) => rs.map((r) => {
+    if (r.id !== rid) return r;
+    const n = { ...r, ...p };
+    if ("qty" in p || "unitPrice" in p) {
+      const sum = Math.round(Number(n.qty) * paise(n.unitPrice));
+      if (!Number.isNaN(sum) && n.unitPrice) n.total = toInput(sum);
+      n.check = false;
+    }
+    if ("total" in p) n.check = false;
+    return n;
+  }));
+
+  const rowSum = rows.reduce((a, r) => a + zero(paise(r.total)), 0);
+  const total = paise(amt.total);
+  const [disc, tax, charges, round] = [amt.discount, amt.tax, amt.charges, amt.roundOff].map((x) => zero(paise(x)));
+  // Tax may be on top of the row prices or already inside them (MRP); both are normal in India.
+  const onTop = rowSum - disc + tax + charges + round;
+  const inside = rowSum - disc + charges + round;
+  const agrees = !rows.length || [onTop, inside, rowSum + round].some((x) => Math.abs(x - total) <= 100);
+  const suggested = onTop;
+  const effective = amt.total.trim() ? total : rows.length ? suggested : 0;
+
+  const errors = {
+    title: t.title.trim() ? "" : "Give it a name, like “Groceries”.",
+    total: Number.isNaN(effective) || effective <= 0 ? "Enter an amount above zero." : "",
+    date: t.date ? "" : "Pick a date.",
+    paid: t.payStatus === "partial" && !(paise(amt.paid) > 0 && paise(amt.paid) < effective) ? "Enter less than the total." : "",
+    extras: [amt.discount, amt.tax, amt.charges, amt.roundOff].some((x) => Number.isNaN(paise(x))) ? "Use numbers only." : "",
+    rows: rows.some((r) => !r.description.trim() || Number.isNaN(paise(r.total)) || !(Number(r.qty) > 0)) ? "Each item needs a name, a quantity and an amount." : "",
+  };
+  const bad = Object.values(errors).some(Boolean);
+  const show = (e: string) => (tried ? e : "");
+
+  const hash = db.docs.find((d) => d.id === docId)?.hash;
+  const dupes = useMemo(() => findDuplicates(db, { id, merchant: t.merchant, date: t.date, total: effective, invoiceNo: t.invoiceNo, type: t.type }, hash, docId), [db, id, t.merchant, t.date, effective, t.invoiceNo, t.type, hash, docId]);
+  const same = (a: string, b: string) => !!a && !!b && a.toLowerCase().includes(b.toLowerCase().split(" ")[0]);
+  const template = db.recurring.find((r) => r.active && !t.recurringId && isNew && (same(t.merchant, r.merchant) || same(r.merchant, t.merchant)));
+  const merchants = [...new Set(db.transactions.map((x) => x.merchant).filter(Boolean))];
+  const attached = isNew ? [] : db.links.filter((l) => l.entity === "transaction" && l.entityId === id).flatMap((l) => db.docs.filter((d) => d.id === l.docId).map((d) => ({ link: l, doc: d })));
+  const isMoneyIn = t.type === "refund" || t.type === "credit";
+
+  const save = () => run(async () => {
+    setTried(true);
+    if (bad) {
+      setMore(true);
+      return say("A few things need fixing first.");
+    }
+    const amountPaid = isMoneyIn || t.payStatus === "paid" ? effective : t.payStatus === "unpaid" ? 0 : paise(amt.paid);
+    const tx: Transaction = {
+      ...t, id, title: t.title.trim(), merchant: t.merchant.trim(), categoryId: t.categoryId || "other/miscellaneous", total: effective, amountPaid, payStatus: isMoneyIn ? "paid" : t.payStatus,
+      discount: disc, tax, charges, roundOff: round, subtotal: rows.length ? rowSum : t.subtotal, refundOf: isMoneyIn ? t.refundOf : "",
+    };
+    const ops: Op[] = [{ table: "transactions", put: tx }];
+    items.filter((i) => !rows.some((r) => r.id === i.id)).forEach((i) => {
+      ops.push({ table: "items", del: i.id });
+      db.products.filter((p) => p.itemId === i.id).forEach((p) => ops.push({ table: "products", put: { ...p, itemId: "" } }));
+    });
+    rows.forEach((r, n) => {
+      const qty = Number(r.qty);
+      const item: Item = { id: r.id, transactionId: id, line: n + 1, description: r.description.trim(), kind: r.kind, categoryId: r.categoryId || tx.categoryId, qty, unit: r.unit, unitPrice: r.unitPrice ? paise(r.unitPrice) : Math.round(paise(r.total) / qty), discount: r.discount, tax: r.tax, total: paise(r.total) };
+      ops.push({ table: "items", put: item });
+      if (r.track === "no" || r.tracked) return;
+      const count = r.track === "each" ? Math.round(qty) : 1;
+      const serials = r.serial.split(",").map((x) => x.trim()).filter(Boolean);
+      for (let k = 0; k < count; k++) {
+        const pid = newId();
+        ops.push({ table: "products", put: { id: pid, name: count > 1 ? `${item.description} (${k + 1})` : item.description, brand: "", model: "", serial: serials[k] ?? "", categoryId: item.categoryId, purchaseDate: tx.date, price: r.track === "each" ? Math.round(item.total / qty) : item.total, seller: tx.merchant, transactionId: id, itemId: item.id, status: "owned", notes: "", createdAt: new Date().toISOString() } });
+        const months = Number(r.warranty);
+        if (months > 0) ops.push({ table: "warranties", put: { id: newId(), productId: pid, provider: tx.merchant, type: "manufacturer", start: tx.date, end: addDays(addMonths(tx.date, months), -1), coverage: "", exclusions: "", verified: false, remindDays: [30, 7, 0] } });
+      }
+    });
+    if (docId) {
+      const doc = db.docs.find((d) => d.id === docId);
+      if (doc) ops.push({ table: "docs", put: { ...doc, status: "saved" } });
+      if (!db.links.some((l) => l.docId === docId && l.entityId === id)) ops.push({ table: "links", put: { id: newId(), docId, entity: "transaction", entityId: id } });
+    }
+    ops.push(...(await attachOps(files, "transaction", id)));
+
+    const oldRepair = db.repairs.find((r) => r.transactionId === id);
+    if (repairOf) ops.push({ table: "repairs", put: { id: oldRepair?.id ?? newId(), problem: "", work: tx.title, parts: "", ...oldRepair, productId: repairOf, transactionId: id, date: tx.date, provider: tx.merchant } });
+    else if (oldRepair) ops.push({ table: "repairs", del: oldRepair.id });
+
+    // Recording this month's bill moves the reminder on; the date alone never does.
+    const rec = db.recurring.find((r) => r.id === tx.recurringId);
+    if (isNew && rec && tx.date >= addDays(rec.nextDue, -20)) ops.push({ table: "recurring", put: { ...rec, nextDue: nextOccurrence(rec.start, rec.frequency, rec.customDays, rec.nextDue) } });
+
+    const undo = await commit(ops);
+    say(isNew ? "Saved" : "Changes saved", undo);
+    const next = docId && db.docs.find((d) => d.status === "review" && d.id !== docId);
+    router.replace(next ? `/review?doc=${next.id}` : `/transactions/view?id=${id}`);
+  });
+
+  const sure = (c: Certainty | undefined) => (c === "guess" ? "Our best guess. Please check." : c === "missing" ? "Not found on the bill." : undefined);
+  const c = extraction?.certainty;
+
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate className="space-y-7">
+      {!!extraction?.issues.length && (
+        <Notice><p className="font-bold">Check before saving</p><ul className="mt-1 list-disc pl-5">{extraction.issues.map((i) => <li key={i}>{i}</li>)}</ul></Notice>
+      )}
+      {dupes.length > 0 && (
+        <Notice>
+          <p className="font-bold">You may already have this one</p>
+          <ul>{dupes.slice(0, 3).map((d) => <li key={d.transaction.id}><Link className="underline" href={`/transactions/view?id=${d.transaction.id}`}>{d.transaction.title}, {money(d.transaction.total, d.transaction.currency)} on {pretty(d.transaction.date)}</Link> has {d.reason}.</li>)}</ul>
+          <p className="mt-1">You can still save it if it is a separate bill.</p>
+        </Notice>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Text label="Title" value={t.title} onChange={(title) => up({ title })} error={show(errors.title)} placeholder="Groceries, dinner, rent" wrap="sm:col-span-2" />
+        <Amount label="Amount" value={amt.total} onChange={(total) => setAmt({ ...amt, total })} error={show(errors.total)} hint={sure(c?.total) ?? (rows.length && !amt.total ? `The items add up to ${money_(suggested)}` : undefined)} />
+        <Text label="Date" type="date" value={t.date} onChange={(date) => up({ date })} error={show(errors.date)} hint={sure(c?.date)} />
+        <CategoryPick value={t.categoryId} onChange={(categoryId) => up({ categoryId })} />
+        <Field label="Merchant or provider" hint={sure(c?.merchant)}>{(a) => <><input className="control" list="merchants" value={t.merchant} onChange={(e) => up({ merchant: e.target.value })} {...a} /><datalist id="merchants">{merchants.map((m) => <option key={m} value={m} />)}</datalist></>}</Field>
+        <Pick label="Payment method" value={t.payMethod} onChange={(payMethod) => up({ payMethod })} options={[["", "Not recorded"], ...[...new Set([...METHODS, t.payMethod].filter(Boolean))].map((m) => [m, m] as const)]} />
+        {!isMoneyIn && <Pick label="Payment status" value={t.payStatus} onChange={(v) => up({ payStatus: v as Transaction["payStatus"] })} options={[["paid", "Paid"], ["unpaid", "Not paid yet"], ["partial", "Partly paid"]]} />}
+        {!isMoneyIn && t.payStatus === "partial" && <Amount label="Paid so far" value={amt.paid} onChange={(paid) => setAmt({ ...amt, paid })} error={show(errors.paid)} />}
+        {!isMoneyIn && t.payStatus !== "paid" && <Text label="Due date" type="date" value={t.dueDate} onChange={(dueDate) => up({ dueDate })} hint="We remind you 3 days before." />}
+      </div>
+
+      {template && <Notice><div className="flex flex-wrap items-center justify-between gap-2"><span>Is this the bill for <b>{template.title}</b>, due {pretty(template.nextDue)}?</span><Button onClick={() => up({ recurringId: template.id })}>Yes, link it</Button></div></Notice>}
+
+      <fieldset>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <legend className="text-xl font-bold [font-stretch:112%]">Items</legend>
+          <Button look="text" onClick={() => setRows([...rows, rowFrom({ categoryId: t.categoryId, kind: t.type === "purchase" ? "product" : "other" })])}><Plus size={18} aria-hidden />Add item</Button>
+        </div>
+        {!rows.length && <p className="text-soft">None listed. That is fine for things like rent, fuel or electricity.</p>}
+        <ul className="space-y-3">
+          {rows.map((r, n) => {
+            const count = Number(r.qty);
+            return (
+              <li key={r.id} className={cx("rounded-xl border p-3 sm:p-4", r.check ? "border-2 border-ink" : "border-line")}>
+                <div className="flex items-end gap-2">
+                  <Text label={`Item ${n + 1}`} wrap="flex-1" value={r.description} onChange={(description) => setRow(r.id, { description })} onBlur={() => { if (r.description && !r.categoryId) { const g = classifyItem(r.description, t.categoryId); setRow(r.id, { categoryId: g.categoryId, kind: g.kind }); } }} />
+                  <Button look="text" aria-label={`Remove item ${n + 1}`} onClick={() => setRows(rows.filter((x) => x.id !== r.id))}><Trash2 size={20} aria-hidden /></Button>
+                </div>
+                <div className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-[4.5rem_1fr_1fr_1.3fr_1.5fr]">
+                  <Text label="Qty" inputMode="decimal" className="num" value={r.qty} onChange={(qty) => setRow(r.id, { qty })} />
+                  <Amount label="Each" value={r.unitPrice} onChange={(unitPrice) => setRow(r.id, { unitPrice })} />
+                  <Amount label="Total" value={r.total} onChange={(x) => setRow(r.id, { total: x })} />
+                  <Pick wrap="col-span-3 sm:col-span-1" label="Type" value={r.kind} onChange={(k) => setRow(r.id, { kind: k as ItemKind, ...(k !== "product" && { track: "no" }) })} options={KINDS} />
+                  <CategoryPick wrap="col-span-3 sm:col-span-1" value={r.categoryId} onChange={(categoryId) => setRow(r.id, { categoryId })} any="Same as bill" />
+                </div>
+                {r.check && <p className="mt-2 font-semibold">Quantity × price does not equal this total. Please check it.</p>}
+                {r.tracked && <p className="mt-2 text-soft">Tracked in Products.</p>}
+                {r.kind === "product" && !r.tracked && (
+                  <div className="mt-2">
+                    <Check label={count > 1 ? "Track these as products I own" : "Track as a product I own"} checked={r.track !== "no"} onChange={(on) => setRow(r.id, { track: on ? "one" : "no" })} />
+                    {r.track !== "no" && (
+                      <div className="mt-1 grid gap-3 sm:grid-cols-3">
+                        {count > 1 && Number.isInteger(count) && count <= 50 && <Pick label="How" value={r.track} onChange={(v) => setRow(r.id, { track: v as Track })} options={[["one", "One record for all"], ["each", `${count} separate records`]]} />}
+                        <Text label="Warranty, in months" inputMode="numeric" value={r.warranty} onChange={(warranty) => setRow(r.id, { warranty: warranty.replace(/\D/g, "").slice(0, 3) })} hint="Leave empty if none" />
+                        <Text label="Serial number" value={r.serial} onChange={(serial) => setRow(r.id, { serial })} hint={r.track === "each" ? "Separate several with commas" : undefined} />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {show(errors.rows) && <p className="mt-2 font-semibold text-red">{errors.rows}</p>}
+        {rows.length > 0 && amt.total && !Number.isNaN(total) && !agrees && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-wash px-4 py-2">
+            <span>With tax and discount, the items come to <b className="num">{money_(suggested)}</b>, not {money_(total)}.</span>
+            <Button look="text" onClick={() => setAmt({ ...amt, total: toInput(suggested) })}>Use {money_(suggested)}</Button>
+          </div>
+        )}
+      </fieldset>
+
+      <details open={more} onToggle={(e) => setMore(e.currentTarget.open)}>
+        <summary className="flex min-h-11 items-center font-semibold text-blue">More details</summary>
+        <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <Amount label="Tax" value={amt.tax} onChange={(x) => setAmt({ ...amt, tax: x })} error={show(errors.extras)} />
+          <Amount label="Discount" value={amt.discount} onChange={(x) => setAmt({ ...amt, discount: x })} />
+          <Amount label="Other charges" value={amt.charges} onChange={(x) => setAmt({ ...amt, charges: x })} />
+          <Amount label="Round off" inputMode="text" value={amt.roundOff} onChange={(x) => setAmt({ ...amt, roundOff: x })} />
+        </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <Pick label="Type" value={t.type} onChange={(v) => up({ type: v as TxType })} options={TYPES} hint="Refunds and credits are subtracted from spending." />
+          <Pick label="Currency" value={t.currency} onChange={(currency) => up({ currency })} options={CURRENCIES.map((x) => [x, x] as const)} />
+          <Text label="Invoice number" value={t.invoiceNo} onChange={(invoiceNo) => up({ invoiceNo })} />
+          <Text label="GSTIN" value={t.gstin} onChange={(gstin) => up({ gstin: gstin.toUpperCase() })} />
+          <Text label="Billing period" value={t.period} onChange={(period) => up({ period })} placeholder="1 Nov to 30 Nov" />
+          {isMoneyIn && <Pick label="Refund for" value={t.refundOf} onChange={(refundOf) => up({ refundOf })} options={[["", "Not linked"], ...db.transactions.filter((x) => x.type === "purchase" || x.type === "expense").sort((a, b) => b.date.localeCompare(a.date)).slice(0, 200).map((x) => [x.id, `${pretty(x.date)}, ${x.title}, ${money(x.total, x.currency)}`] as const)]} />}
+          {db.recurring.length > 0 && !isMoneyIn && <Pick label="Part of a recurring bill" value={t.recurringId} onChange={(recurringId) => up({ recurringId })} options={[["", "No"], ...db.recurring.map((r) => [r.id, r.title] as const)]} />}
+          {db.products.length > 0 && !isMoneyIn && <Pick label="Repair of a product I own" value={repairOf} onChange={setRepairOf} options={[["", "No"], ...db.products.map((p) => [p.id, p.name] as const)]} hint="Adds it to the product's history. The cost is counted once." />}
+          <Area label="Notes" wrap="sm:col-span-2" value={t.notes} onChange={(notes) => up({ notes })} />
+        </div>
+      </details>
+
+      <div>
+        <Files files={files} onChange={setFiles} label={docId || attached.length ? "Attach another file" : "Attach a file"} />
+        {attached.length > 0 && <p className="mt-1 text-sm text-soft">Already attached: {attached.map((a) => a.doc.name).join(", ")}</p>}
+      </div>
+
+      <div className="sticky bottom-20 z-10 -mx-4 flex items-center justify-between gap-3 border-t border-line bg-paper px-4 py-3 sm:mx-0 sm:px-0 lg:bottom-0">
+        <span className="num min-w-0 text-xl font-bold">{money_(zero(effective))}</span>
+        <div className="flex gap-2">
+          <Button onClick={() => router.back()}>Cancel</Button>
+          <Button look="main" type="submit" disabled={busy}>{busy ? "Saving" : isNew ? "Save record" : "Save changes"}</Button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
+export function Files({ files, onChange, label }: { files: File[]; onChange: (f: File[]) => void; label: string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <label className="btn btn-line cursor-pointer focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-blue">
+        <Paperclip size={18} aria-hidden />{label}
+        <input type="file" multiple accept={ACCEPT} className="sr-only" onChange={(e) => { onChange([...files, ...(e.target.files ?? [])]); e.target.value = ""; }} />
+      </label>
+      {files.map((f, i) => (
+        <span key={i} className="inline-flex max-w-full items-center rounded-lg bg-wash pl-3">
+          <span className="truncate">{f.name}</span>
+          <button type="button" className="grid size-11 shrink-0 place-items-center" aria-label={`Remove ${f.name}`} onClick={() => onChange(files.filter((_, k) => k !== i))}><X size={18} aria-hidden /></button>
+        </span>
+      ))}
+    </div>
+  );
+}
