@@ -18,8 +18,8 @@
   --field-soft: #ced4ff;
   --pink: light-dark(#ffcfe0, #52223a);
   --on-pink: light-dark(#4a0a26, #ffd9e7);
-  --yellow: light-dark(#ffe55c, #4d430c);
-  --on-yellow: light-dark(#3a3000, #ffee9c);
+  --yellow: #ffe55c;
+  --on-yellow: #3a3000;
   --red: light-dark(#b3142f, #ff8f9f);
   --green: light-dark(#0d6b45, #6fdcab);
 }
@@ -89,11 +89,12 @@
   .btn-red { background: var(--red); color: var(--paper); }
   .link { color: var(--blue); font-weight: 600; }
   .link:hover { text-decoration: underline; }
+  .rows > * { border-radius: 0 !important; }
   .rows > * + * { border-top: 1px solid var(--line); }
   /* Torn paper edge, used only on receipts. */
   .torn {
     --t: 7px; padding-bottom: calc(var(--t) + 1.25rem);
-    mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--t) + 0.5px) no-repeat, conic-gradient(from 135deg at top, #000 90deg, #0000 0) bottom / calc(var(--t) * 2) var(--t) repeat-x;
+    mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--t) + 0.5px) no-repeat, conic-gradient(from -45deg at bottom, #000 90deg, #0000 0) bottom / calc(var(--t) * 2) var(--t) repeat-x;
   }
 }
 

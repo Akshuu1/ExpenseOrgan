@@ -50,9 +50,19 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-5 py-20 sm:px-8 sm:py-28">
-        <h2 className="max-w-[20ch] text-4xl sm:text-5xl">See the month without doing the sums</h2>
-        <p className="mt-5 max-w-[62ch] text-lg text-soft">Spending by category, shop, month and payment method. One supermarket bill with vegetables and a T-shirt is split between the two. Refunds are taken off. Rent and subscriptions show up before they are due, and nothing is marked paid until you say so. Export to PDF, Excel or CSV.</p>
+      <section className="mx-auto grid max-w-6xl items-end gap-x-16 gap-y-12 px-5 py-20 sm:px-8 sm:py-28 lg:grid-cols-2">
+        <div>
+          <h2 className="max-w-[20ch] text-4xl sm:text-5xl">See the month without doing the sums</h2>
+          <p className="mt-5 max-w-[62ch] text-lg text-soft">Spending by category, shop, month and payment method. One supermarket bill with vegetables and a T-shirt is split between the two. Refunds are taken off. Rent and subscriptions show up before they are due, and nothing is marked paid until you say so. Export to PDF, Excel or CSV.</p>
+        </div>
+        <figure>
+          <ul className="num space-y-4">
+            {[["Home & living", 22000], ["Shopping & fashion", 4880], ["Grocery & household", 2140], ["Bills & utilities", 2333], ["Food & dining", 1640]].sort((a, b) => Number(b[1]) - Number(a[1])).map(([n, v]) => (
+              <li key={n}><span className="flex justify-between text-lg"><b className="font-semibold">{n}</b><span>₹{Number(v).toLocaleString("en-IN")}</span></span><span className="mt-1 block h-4 rounded-r-[4px] bg-blue" style={{ width: `${(Number(v) / 22000) * 100}%` }} /></li>
+            ))}
+          </ul>
+          <figcaption className="mt-4 text-soft">A sample month</figcaption>
+        </figure>
       </section>
 
       <section className="bg-yellow text-on-yellow">
@@ -94,7 +104,7 @@ function CopySet() {
         <div className="ml-[34%]"><p className="text-lg font-bold">Refrigerator 253L</p><p>Cost so far</p><p className="num text-2xl font-extrabold">₹29,790</p></div>
         <div className="mt-3 mb-2 ml-[34%] space-y-1 border-t border-dashed border-current pt-3 text-[0.95rem]"><p>Bought 14 Nov</p><p>Gas refill, ₹2,800</p></div>
       </div>
-      <div className="copy-a torn absolute top-0 left-0 w-[58%] rounded-t-lg bg-white p-5 text-[#14152b]">
+      <div className="copy-a torn absolute top-0 left-0 w-[58%] rounded-t-lg bg-[#fff] p-5 text-[#14152b]">
         <p className="text-lg font-bold">Sharma Electronics</p>
         <p className="text-[#575970]">Invoice SE/0471</p>
         <div className="num mt-4 space-y-2 border-t border-dashed border-current pt-4 text-[0.95rem]">

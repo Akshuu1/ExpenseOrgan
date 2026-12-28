@@ -191,12 +191,12 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
                   <Text label={`Item ${n + 1}`} wrap="flex-1" value={r.description} onChange={(description) => setRow(r.id, { description })} onBlur={() => { if (r.description && !r.categoryId) { const g = classifyItem(r.description, t.categoryId); setRow(r.id, { categoryId: g.categoryId, kind: g.kind }); } }} />
                   <Button look="text" aria-label={`Remove item ${n + 1}`} onClick={() => setRows(rows.filter((x) => x.id !== r.id))}><Trash2 size={20} aria-hidden /></Button>
                 </div>
-                <div className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-[4.5rem_1fr_1fr_1.3fr_1.5fr]">
-                  <Text label="Qty" inputMode="decimal" className="num" value={r.qty} onChange={(qty) => setRow(r.id, { qty })} />
-                  <Amount label="Each" value={r.unitPrice} onChange={(unitPrice) => setRow(r.id, { unitPrice })} />
-                  <Amount label="Total" value={r.total} onChange={(x) => setRow(r.id, { total: x })} />
-                  <Pick wrap="col-span-3 sm:col-span-1" label="Type" value={r.kind} onChange={(k) => setRow(r.id, { kind: k as ItemKind, ...(k !== "product" && { track: "no" }) })} options={KINDS} />
-                  <CategoryPick wrap="col-span-3 sm:col-span-1" value={r.categoryId} onChange={(categoryId) => setRow(r.id, { categoryId })} any="Same as bill" />
+                <div className="mt-3 grid grid-cols-6 gap-3">
+                  <Text wrap="col-span-2" label="Qty" inputMode="decimal" className="num" value={r.qty} onChange={(qty) => setRow(r.id, { qty })} />
+                  <Amount wrap="col-span-2" label="Each" value={r.unitPrice} onChange={(unitPrice) => setRow(r.id, { unitPrice })} />
+                  <Amount wrap="col-span-2" label="Total" value={r.total} onChange={(x) => setRow(r.id, { total: x })} />
+                  <Pick wrap="col-span-3" label="Type" value={r.kind} onChange={(k) => setRow(r.id, { kind: k as ItemKind, ...(k !== "product" && { track: "no" }) })} options={KINDS} />
+                  <CategoryPick wrap="col-span-3" value={r.categoryId} onChange={(categoryId) => setRow(r.id, { categoryId })} any="Same as bill" />
                 </div>
                 {r.check && <p className="mt-2 font-semibold">Quantity × price does not equal this total. Please check it.</p>}
                 {r.tracked && <p className="mt-2 text-soft">Tracked in Products.</p>}
@@ -251,7 +251,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
         {attached.length > 0 && <p className="mt-1 text-sm text-soft">Already attached: {attached.map((a) => a.doc.name).join(", ")}</p>}
       </div>
 
-      <div className="sticky bottom-20 z-10 -mx-4 flex items-center justify-between gap-3 border-t border-line bg-paper px-4 py-3 sm:mx-0 sm:px-0 lg:bottom-0">
+      <div className="sticky bottom-16 z-10 -mx-4 flex items-center justify-between gap-3 border-t border-line bg-paper px-4 py-3 sm:mx-0 sm:px-0 lg:bottom-0">
         <span className="num min-w-0 text-xl font-bold">{money_(zero(effective))}</span>
         <div className="flex gap-2">
           <Button onClick={() => router.back()}>Cancel</Button>

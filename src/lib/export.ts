@@ -50,8 +50,9 @@ export async function toPdf(s: State, rows: Transaction[], range: Range, title: 
   doc.setFontSize(18).text(plain(title), 14, 18);
   const span = range.from < "1990" ? "All records" : `${pretty(range.from, "0")} to ${pretty(range.to, "0")}`;
   doc.setFontSize(10).text(`${span}   |   ${rows.length} records   |   Total ${amount(spent(rows))}`, 14, 26);
+  const right = (cols: number[]) => ({ didParseCell: (d: { column: { index: number }; cell: { styles: { halign: string } } }) => { if (cols.includes(d.column.index)) d.cell.styles.halign = "right"; } });
   const style = { styles: { fontSize: 8.5 }, headStyles: { fillColor: [35, 54, 217] as [number, number, number] } };
-  autoTable(doc, { ...style, startY: 32, head: [["Category", "Records", "Amount"]], body: byCategory(rows, s.items, allCategories(s)).map((c) => [plain(c.name), c.count, amount(c.amount)]), columnStyles: { 1: { halign: "right" }, 2: { halign: "right" } } });
-  autoTable(doc, { ...style, head: [["Date", "Title", "Merchant", "Type", "Status", "Amount"]], body: rows.map((t) => [t.date, plain(t.title), plain(t.merchant), t.type, t.payStatus, amount(t.type === "refund" || t.type === "credit" ? -t.total : t.total)]), columnStyles: { 5: { halign: "right" } } });
+  autoTable(doc, { ...style, startY: 32, head: [["Category", "Records", "Amount"]], body: byCategory(rows, s.items, allCategories(s)).map((c) => [plain(c.name), c.count, amount(c.amount)]), ...right([1, 2]) });
+  autoTable(doc, { ...style, head: [["Date", "Title", "Merchant", "Type", "Status", "Amount"]], body: rows.map((t) => [t.date, plain(t.title), plain(t.merchant), t.type, t.payStatus, amount(t.type === "refund" || t.type === "credit" ? -t.total : t.total)]), ...right([5]) });
   return doc.output("blob");
 }

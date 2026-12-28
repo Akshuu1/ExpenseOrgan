@@ -22,9 +22,9 @@ export default function Home() {
   const unpaid = db.transactions.filter((t) => t.currency === me.currency).reduce((a, t) => a + owed(t), 0);
   const cats = byCategory(rows, db.items, allCategories(db));
   const due = dueNow(db);
-  const later = allReminders(db).filter((r) => !due.includes(r) && r.kind !== "warranty").slice(0, 4);
+  const later = allReminders(db).filter((r) => !due.some((d) => d.id === r.id) && r.kind !== "warranty").slice(0, 4);
   const waiting = db.docs.filter((d) => d.status === "review");
-  const recent = [...db.transactions].sort(newestFirst).slice(0, 6);
+  const recent = [...db.transactions].sort(newestFirst).slice(0, 9);
   const guarded = db.warranties.filter((w) => ["active", "expiring"].includes(warrantyStatus(w, db.claims))).length;
 
   return (
@@ -62,10 +62,10 @@ export default function Home() {
         </Section>
         <div className="space-y-10">
           {cats.length > 0 && <Section title="Where it went" action={<Link className="link" href="/reports">Reports</Link>}><RankBars slices={cats} currency={me.currency} limit={5} /></Section>}
-          <Section className="mt-0" title="Coming up" action={<Link className="link" href="/recurring">Recurring bills</Link>}>
+          <Section className="!mt-0" title="Coming up" action={<Link className="link" href="/recurring">Recurring bills</Link>}>
             {later.length ? <div className="-mx-2">{later.map((r) => <ReminderRow key={r.id} r={r} currency={me.currency} />)}</div> : <p className="text-soft">Add rent, internet or subscriptions and they show up here before they are due.</p>}
           </Section>
-          <Section className="mt-0" title="Things you own" action={<Link className="link" href="/products">Products</Link>}>
+          <Section className="!mt-0" title="Things you own" action={<Link className="link" href="/products">Products</Link>}>
             {db.products.length ? <ul className="rows">{[...db.products].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.purchaseDate.localeCompare(a.purchaseDate)).slice(0, 3).map((p) => <li key={p.id}><Link className="flex min-h-12 items-center justify-between gap-3 py-2 hover:underline" href={`/products/view?id=${p.id}`}><span className="truncate font-semibold">{p.name}</span><span className="num text-soft">{p.price ? money(p.price, me.currency) : ""}</span></Link></li>)}</ul> : <p className="text-soft">Track a fridge, phone or bike to keep its warranty and repairs together.</p>}
             {guarded > 0 && <p className="mt-1 text-soft">{guarded} {guarded === 1 ? "warranty" : "warranties"} still running.</p>}
           </Section>

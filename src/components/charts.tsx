@@ -47,7 +47,7 @@ export function RankBars({ slices, currency, limit = 8 }: { slices: Slice[]; cur
           <li key={s.id}>
             <div className="flex items-baseline justify-between gap-3">
               <span className="min-w-0 truncate font-semibold">{s.name}</span>
-              <span className="num shrink-0">{money(s.amount, currency)} {total > 0 && s.amount > 0 && <span className="text-soft">{Math.round((s.amount / total) * 100)}%</span>}</span>
+              <span className="num shrink-0">{money(s.amount, currency)} {total > 0 && s.amount > 0 && <span className="text-soft">{s.amount / total < 0.01 ? "<1" : Math.round((s.amount / total) * 100)}%</span>}</span>
             </div>
             <div className="mt-1 h-2.5"><div className="h-full rounded-r-[4px] bg-blue" style={{ width: s.amount > 0 ? `max(3px, ${(s.amount / max) * 100}%)` : 0 }} /></div>
           </li>

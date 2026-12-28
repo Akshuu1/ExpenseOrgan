@@ -57,9 +57,9 @@ export default function Reports() {
         </Section>
         <div className="mt-10 grid gap-x-12 gap-y-10 md:grid-cols-2">
           <Section title="By category"><RankBars slices={data.cats} currency={currency} /></Section>
-          <Section className="mt-0" title="By merchant"><RankBars slices={data.merchants} currency={currency} /></Section>
-          <Section className="mt-0" title="By payment method"><RankBars slices={data.methods} currency={currency} /></Section>
-          <Section className="mt-0" title="Purchases and upkeep">
+          <Section className="!mt-0" title="By merchant"><RankBars slices={data.merchants} currency={currency} /></Section>
+          <Section className="!mt-0" title="By payment method"><RankBars slices={data.methods} currency={currency} /></Section>
+          <Section className="!mt-0" title="Purchases and upkeep">
             <dl className="rows num">{([["Purchases", spent(data.purchases)], ["Repairs", data.care.repairs], ["Servicing", data.care.maintenance], ["Recurring bills", spent(rows.filter((t) => t.recurringId))]] as const).map(([l, v]) => <div key={l} className="flex justify-between py-2.5"><dt>{l}</dt><dd className="font-semibold">{m(v)}</dd></div>)}</dl>
             <p className="mt-2 text-sm text-soft">These overlap with the categories, so they are not added together.</p>
           </Section>
