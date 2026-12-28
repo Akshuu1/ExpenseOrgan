@@ -2,6 +2,7 @@
 import { CalendarPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { DateLeaf } from "@/components/category-badge";
 import { ReminderRow } from "@/components/lists";
 import { Amount, Button, CategoryPick, Dialog, Empty, LinkButton, Page, Pick, say, Section, Tag, Text, useBusy } from "@/components/ui";
 import { addDays, nextOccurrence, pretty, relative, today } from "@/lib/dates";
@@ -37,7 +38,8 @@ export default function RecurringPage() {
             return (
               <li key={r.id} className="py-4">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-                  <div className="min-w-0 flex-1 basis-60">
+                  <DateLeaf date={r.nextDue} late={late} />
+                  <div className="min-w-0 flex-1 basis-56">
                     <h2 className="text-lg">{r.title} {!r.active && <Tag>Paused</Tag>} {late && <Tag tone="red">Overdue</Tag>}</h2>
                     <p className="text-soft"><span className="num font-semibold text-ink">{money(r.amount, currency)}</span> {r.frequency === "custom" ? `every ${r.customDays} days` : FREQ.find(([f]) => f === r.frequency)![1].toLowerCase()}{r.active && `, next ${pretty(r.nextDue)} (${relative(r.nextDue)})`}</p>
                   </div>

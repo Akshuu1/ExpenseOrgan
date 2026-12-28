@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { RankBars, TrendBars } from "@/components/charts";
 import { ExportButtons } from "@/components/export-buttons";
-import { CategoryPick, Empty, LinkButton, Page, Section, Tabs, Text } from "@/components/ui";
+import { CategoryPick, Empty, LinkButton, Page, Roll, Section, Tabs, Text } from "@/components/ui";
 import { groupOf } from "@/lib/categories";
 import { daysBetween, pretty } from "@/lib/dates";
 import { money } from "@/lib/money";
@@ -46,7 +46,7 @@ export default function Reports() {
       </div>
 
       {!rows.length ? <div className="mt-8"><Empty title="No records in this period">Pick a wider period, or another category.</Empty></div> : <>
-        <p className="num mt-9 text-[2.5rem] leading-none font-extrabold tracking-tight [font-stretch:115%]">{m(spent(rows))}</p>
+        <p className="num mt-9 text-[2.5rem] leading-none font-extrabold tracking-tight [font-stretch:115%]"><Roll value={spent(rows)} format={(n) => m(Math.round(n))} /></p>
         <p className="mt-2 text-soft">{preset === "all" ? "All records" : `${pretty(range.from)} to ${pretty(range.to)}`}, {rows.length} records{back > 0 && `, after ${m(back)} in refunds and credits`}{data.other > 0 && `. ${data.other} in other currencies not counted`}.</p>
 
         <Section className="!mt-7" title="Over time" action={<Tabs label="Group by" value={by} onChange={setBucket} options={([["day", "Day"], ["week", "Week"], ["month", "Month"], ["year", "Year"]] as [Bucket, string][]).filter(([v]) => v !== "day" || span <= 95)} />}>
@@ -56,7 +56,7 @@ export default function Reports() {
           </details>
         </Section>
         <div className="mt-10 grid gap-x-12 gap-y-10 md:grid-cols-2">
-          <Section title="By category"><RankBars slices={data.cats} currency={currency} /></Section>
+          <Section title="By category"><RankBars badges slices={data.cats} currency={currency} /></Section>
           <Section className="!mt-0" title="By merchant"><RankBars slices={data.merchants} currency={currency} /></Section>
           <Section className="!mt-0" title="By payment method"><RankBars slices={data.methods} currency={currency} /></Section>
           <Section className="!mt-0" title="Purchases and upkeep">

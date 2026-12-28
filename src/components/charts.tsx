@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { money } from "@/lib/money";
 import type { Point, Slice } from "@/lib/reports";
+import { CategoryBadge } from "./category-badge";
 import { cx } from "./ui";
 
 /** Spending over time. Hover, tap or arrow through the bars to read exact amounts. */
@@ -23,7 +24,7 @@ export function TrendBars({ points, currency, onField }: { points: Point[]; curr
               if (to instanceof HTMLElement) { e.preventDefault(); to.focus(); }
             }}
             className="flex min-w-0 flex-1 items-end justify-center">
-            <span className={cx("block w-full max-w-10 rounded-t-[4px] transition-colors", p.amount <= 0 ? (onField ? "bg-[rgb(255_255_255/0.25)]" : "bg-line") : i === at ? "bg-yellow outline-1 outline-current" : onField ? "bg-on-field" : "bg-blue")} style={{ height: p.amount > 0 ? `max(4px, ${(p.amount / max) * 100}%)` : "2px" }} />
+            <span className={cx("grow-y block w-full max-w-10 rounded-t-[4px] transition-colors", p.amount <= 0 ? (onField ? "bg-[rgb(255_255_255/0.25)]" : "bg-line") : i === at ? "bg-yellow outline-1 outline-current" : onField ? "bg-on-field" : "bg-blue")} style={{ height: p.amount > 0 ? `max(4px, ${(p.amount / max) * 100}%)` : "2px", animationDelay: `${Math.min(i * 12, 350)}ms` }} />
           </button>
         ))}
       </div>
@@ -35,7 +36,7 @@ export function TrendBars({ points, currency, onField }: { points: Point[]; curr
 }
 
 /** Ranked bars. One colour: length carries the size, the label carries the identity. */
-export function RankBars({ slices, currency, limit = 8 }: { slices: Slice[]; currency: string; limit?: number }) {
+export function RankBars({ slices, currency, limit = 8, badges }: { slices: Slice[]; currency: string; limit?: number; badges?: boolean }) {
   const [all, setAll] = useState(false);
   const max = Math.max(1, ...slices.map((s) => s.amount));
   const total = slices.reduce((a, s) => a + Math.max(0, s.amount), 0);
@@ -44,12 +45,15 @@ export function RankBars({ slices, currency, limit = 8 }: { slices: Slice[]; cur
     <>
       <ul className="space-y-3.5">
         {list.map((s) => (
-          <li key={s.id}>
+          <li key={s.id} className="flex items-center gap-3">
+            {badges && <CategoryBadge id={s.id} />}
+            <div className="min-w-0 flex-1">
             <div className="flex items-baseline justify-between gap-3">
               <span className="min-w-0 truncate font-semibold">{s.name}</span>
               <span className="num shrink-0">{money(s.amount, currency)} {total > 0 && s.amount > 0 && <span className="text-soft">{s.amount / total < 0.01 ? "<1" : Math.round((s.amount / total) * 100)}%</span>}</span>
             </div>
-            <div className="mt-1 h-2.5"><div className="h-full rounded-r-[4px] bg-blue" style={{ width: s.amount > 0 ? `max(3px, ${(s.amount / max) * 100}%)` : 0 }} /></div>
+            <div className="mt-1 h-2.5"><div className="grow-x h-full rounded-r-[4px] bg-blue" style={{ width: s.amount > 0 ? `max(3px, ${(s.amount / max) * 100}%)` : 0 }} /></div>
+            </div>
           </li>
         ))}
       </ul>

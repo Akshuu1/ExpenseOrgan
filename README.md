@@ -1,1 +1,58 @@
-# ExpenseOrgan
+# Ownly (working name)
+
+**Everything you spend, purchase and own. Organised in one place.**
+
+Upload a bill as a PDF or a photo. The app reads the shop, date, items, tax and total, you check it, and it is saved. Dinner and electricity stay as spending. A fridge or a laptop can get its own page with warranty, repairs, servicing and what it has cost so far.
+
+It runs fully in the browser. There is no account, no server and no paid AI. Bills are read on your device and stay there.
+
+## Run it
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:3000, press **Get started**, then **Look around with sample records**.
+
+| Command | What it does |
+|---|---|
+| `npm test` | Tests for bill reading, totals, dates, reports, search and reminders |
+| `npm run lint` | Finds common mistakes in the code |
+| `npm run build` | Makes the finished website in `out/` |
+| `npm run typecheck` | Checks types (run it after a build) |
+
+## Put it online
+
+The build is a folder of plain files, so any static host works.
+
+- **Vercel or Cloudflare Pages** (works with a private repo): import the repo. Build command `npm run build`, output folder `out`. Each push to `main` then goes live by itself.
+- **GitHub Pages** (free only for public repos): make the repo public, then choose Settings, Pages, Source: GitHub Actions. The workflow in this repo does the rest.
+
+## How it works
+
+1. **Getting the text.** A normal PDF already contains its text, so `pdf.js` takes it out. A photo or scan is cleaned up first, then `Tesseract` (free OCR, meaning it turns pictures of letters into text) reads it. See `src/lib/read.ts`.
+2. **Understanding the text.** Plain rules, no AI. "Grand Total" beats "Sub Total", a line with a name and an amount is an item, and so on. The items, tax and discount are then added up and compared with the total. See `src/lib/parse.ts`.
+3. **Checking.** Anything the rules are unsure of is marked. Nothing is saved until the user presses Save.
+4. **Saving.** Records and original files go into IndexedDB, the browser's own database. See `src/lib/store.ts`.
+5. **Working offline.** A service worker (`public/sw.js`) keeps a copy of the app, so it opens without internet. It also receives bills shared from other apps on Android.
+
+Two rules hold everywhere: money is stored as whole paise, so there are no rounding errors, and a date is stored as `YYYY-MM-DD` text, so it never shifts with the time zone.
+
+## What is in the folders
+
+| Folder | Contents |
+|---|---|
+| `src/app` | One folder per screen |
+| `src/components` | Shared pieces of the interface |
+| `src/lib` | All logic, with no interface code |
+| `tests` | Tests |
+| `supabase` | Database for a later version with accounts and family sharing. Written and tested, **not connected to the app** |
+| `docs/DECISIONS.md` | What differs from the original plan, and why |
+
+## Limits today
+
+- No login, no sync between devices and no family sharing yet. Use Settings, Backup to move your data.
+- If browser data is cleared, records are gone. Make backups.
+- Reminders show inside the app. To be reminded while it is closed, use **Add to calendar**.
+- Reading was tested on computer-made sample bills, not on a large set of real ones. Expect to correct crumpled, faded or unusual bills. Handwriting is not supported.

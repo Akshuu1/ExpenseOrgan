@@ -143,7 +143,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
     const undo = await commit(ops);
     say(isNew ? "Saved" : "Changes saved", undo);
     const next = docId && db.docs.find((d) => d.status === "review" && d.id !== docId);
-    router.replace(next ? `/review?doc=${next.id}` : `/transactions/view?id=${id}`);
+    router.replace(next ? `/review?doc=${next.id}` : `/transactions/view?id=${id}${isNew ? "&new=1" : ""}`);
   });
 
   const sure = (c: Certainty | undefined) => (c === "guess" ? "Our best guess. Please check." : c === "missing" ? "Not found on the bill." : undefined);

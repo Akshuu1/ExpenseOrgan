@@ -9,7 +9,7 @@ import { ProductPhoto } from "@/components/product-photo";
 import { Files } from "@/components/record-form";
 import { Amount, Area, Button, Check, Dialog, Empty, LinkButton, Page, Pick, say, Section, Tag, Text, useBusy } from "@/components/ui";
 import { categoryName } from "@/lib/categories";
-import { addDays, addMonths, pretty, relative, today } from "@/lib/dates";
+import { addDays, addMonths, daysBetween, pretty, relative, today } from "@/lib/dates";
 import { blankTransaction } from "@/lib/import";
 import { attachOps } from "@/lib/intake";
 import { money, toPaise } from "@/lib/money";
@@ -64,6 +64,7 @@ export default function ViewProduct() {
               return (
                 <li key={w.id} className="py-3">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><b className="text-lg">{w.end < today() ? "Ended" : "Covered until"} {pretty(w.end)}</b><Tag tone={WARRANTY_TAG[s][0]}>{WARRANTY_TAG[s][1]}</Tag>{!w.verified && <Tag>Not verified</Tag>}</div>
+                  <WarrantyBar w={w} />
                   <p className="text-soft">{[w.provider, `${w.type} warranty`, w.coverage].filter(Boolean).join(", ")}{w.exclusions && `. Not covered: ${w.exclusions}`}</p>
                   {claims.map((c) => <button key={c.id} type="button" onClick={() => setOpen({ kind: "claim", warranty: w, row: c })} className="mt-2 block w-full rounded-lg bg-wash px-3 py-2 text-left hover:bg-line"><b>Claim {c.status}</b> {[pretty(c.date), c.reference, c.description].filter(Boolean).join(", ")}</button>)}
                   <div className="-ml-2 flex flex-wrap">
@@ -113,6 +114,17 @@ export default function ViewProduct() {
       {open?.kind === "plan" && <PlanForm p={p} x={open.row} onClose={() => setOpen(null)} />}
       {open?.kind === "done" && <DoneForm db={db} p={p} x={open.row} onClose={() => setOpen(null)} />}
     </Page>
+  );
+}
+
+/** How much of the cover has been used up. */
+function WarrantyBar({ w }: { w: Warranty }) {
+  const used = Math.min(1, Math.max(0, daysBetween(w.start, today()) / Math.max(1, daysBetween(w.start, w.end))));
+  return (
+    <div className="my-2.5" role="img" aria-label={`${Math.round(used * 100)}% of the warranty period has passed`}>
+      <div className="h-3 overflow-hidden rounded-full bg-sky"><div className={`grow-x h-full rounded-full ${used >= 1 ? "bg-edge" : "bg-blue"}`} style={{ width: `${Math.max(2, used * 100)}%` }} /></div>
+      <div className="mt-1 flex justify-between text-sm text-soft"><span>{pretty(w.start)}</span><span>{pretty(w.end)}</span></div>
+    </div>
   );
 }
 

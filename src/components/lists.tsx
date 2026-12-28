@@ -8,6 +8,7 @@ import type { Reminder, WarrantyStatus } from "@/lib/reminders";
 import { owed } from "@/lib/reports";
 import { allCategories, useDB } from "@/lib/store";
 import type { Transaction } from "@/lib/types";
+import { CategoryBadge } from "./category-badge";
 import { Tag } from "./ui";
 
 export function BillRow({ t }: { t: Transaction }) {
@@ -15,11 +16,11 @@ export function BillRow({ t }: { t: Transaction }) {
   const back = t.type === "refund" || t.type === "credit";
   const late = owed(t) > 0 && t.dueDate && t.dueDate < today();
   return (
-    <Link href={`/transactions/view?id=${t.id}`} className="grid min-h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 rounded-lg px-2 py-2.5 hover:bg-wash sm:grid-cols-[4.5rem_minmax(0,1fr)_auto]">
-      <span className="hidden text-soft sm:block">{pretty(t.date)}</span>
+    <Link href={`/transactions/view?id=${t.id}`} className="grid min-h-16 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3.5 rounded-lg px-2 py-2.5 transition-colors hover:bg-wash">
+      <CategoryBadge id={t.categoryId} />
       <span className="min-w-0">
         <b className="block truncate font-semibold">{t.title}</b>
-        <span className="block truncate text-[0.9375rem] text-soft"><span className="sm:hidden">{pretty(t.date)}, </span>{t.merchant && t.merchant !== t.title ? `${t.merchant}, ` : ""}{categoryName(cats, t.categoryId)}</span>
+        <span className="block truncate text-[0.9375rem] text-soft">{pretty(t.date)}, {t.merchant && t.merchant !== t.title ? `${t.merchant}, ` : ""}{categoryName(cats, t.categoryId)}</span>
       </span>
       <span className="text-right">
         <b className={`num block font-semibold ${back ? "text-green" : ""}`}>{back ? "+" : ""}{money(t.total, t.currency)}</b>

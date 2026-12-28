@@ -15,7 +15,8 @@ export default function ViewTransaction() {
   const db = useDB();
   const router = useRouter();
   const [busy, run] = useBusy();
-  const id = useSearchParams().get("id");
+  const q = useSearchParams();
+  const id = q.get("id");
   const t = db.transactions.find((x) => x.id === id);
   if (!t) return <Page title="Record"><Empty title="This record is not here" action={<LinkButton href="/transactions">All bills</LinkButton>}>It may have been deleted, or added on another device.</Empty></Page>;
 
@@ -52,14 +53,14 @@ export default function ViewTransaction() {
     </>}>
       <div className="grid items-start gap-9 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div>
-          <div className="torn rounded-t-2xl bg-pink px-6 pt-6 text-on-pink">
+          <div className={`torn rounded-t-2xl bg-pink px-6 pt-6 text-on-pink ${q.has("new") ? "printing" : ""}`}>
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0"><p className="text-xl font-bold break-words">{t.merchant || "No merchant"}</p><p>{pretty(t.date)}</p></div>
               {left > 0 && <Tag tone="yellow">{t.payStatus === "partial" ? "Partly paid" : "Unpaid"}</Tag>}
             </div>
             {items.length > 0 && (
               <ul className="mt-5 space-y-2.5 border-t border-dashed border-current pt-4">
-                {items.map((i) => <li key={i.id} className="flex justify-between gap-4"><span className="min-w-0"><b className="font-semibold">{i.description}</b><span className="block text-sm">{i.qty !== 1 && `${i.qty}${i.unit ? ` ${i.unit}` : ""} × ${m(i.unitPrice)}, `}{KINDS.find(([k]) => k === i.kind)![1]}, {categoryName(cats, i.categoryId)}</span></span><span className="num shrink-0">{m(i.total)}</span></li>)}
+                {items.map((i) => <li key={i.id} className="flex justify-between gap-4"><span className="min-w-0 flex-1"><b className="font-semibold">{i.description}</b><span className="block text-sm">{i.qty !== 1 && `${i.qty}${i.unit ? ` ${i.unit}` : ""} × ${m(i.unitPrice)}, `}{KINDS.find(([k]) => k === i.kind)![1]}, {categoryName(cats, i.categoryId)}</span></span><span className="num shrink-0">{m(i.total)}</span></li>)}
               </ul>
             )}
             <dl className="mt-5 space-y-1 border-t border-dashed border-current pt-4">

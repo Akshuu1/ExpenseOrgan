@@ -1,10 +1,11 @@
 "use client";
+import { cx } from "@/lib/cx";
 import { X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { allCategories, getFile, useDB } from "@/lib/store";
 
-export const cx = (...c: (string | false | undefined | null)[]) => c.filter(Boolean).join(" ");
+export { cx };
 
 type Look = "main" | "line" | "text" | "red";
 export function Button({ look = "line", className, type = "button", ...p }: ComponentProps<"button"> & { look?: Look }) {
@@ -161,7 +162,7 @@ export function Toaster() {
   return (
     <div role="status" className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center px-4 lg:bottom-6">
       {t && (
-        <div key={t.id} className="pointer-events-auto flex min-h-12 items-center gap-4 rounded-xl bg-ink px-5 py-1.5 text-paper shadow-[0_8px_24px_rgb(12_13_34/0.3)]">
+        <div key={t.id} className="toast-in pointer-events-auto flex min-h-12 items-center gap-4 rounded-xl bg-ink px-5 py-1.5 text-paper shadow-[0_8px_24px_rgb(12_13_34/0.3)]">
           <span>{t.text}</span>
           {t.undo && <button type="button" className="min-h-11 font-bold underline underline-offset-4" onClick={() => { const u = t.undo!; show(null); u().then(() => say("Undone"), () => say("That could not be undone.")); }}>Undo</button>}
         </div>
@@ -204,4 +205,25 @@ export function useFileUrl(docId: string | undefined) {
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
   }, [docId]);
   return file?.id === docId ? file : null;
+}
+
+/** A figure that rolls to its new value, so changing the period visibly changes the number. */
+export function Roll({ value, format }: { value: number; format: (n: number) => string }) {
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
+  useEffect(() => {
+    const start = from.current;
+    if (start === value) return;
+    const ms = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 600;
+    const t0 = performance.now();
+    let id = requestAnimationFrame(function step(t) {
+      const k = ms ? Math.min(1, (t - t0) / ms) : 1;
+      const now = start + (value - start) * (1 - (1 - k) ** 4);
+      from.current = now;
+      setShown(k < 1 ? now : value);
+      if (k < 1) id = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [value]);
+  return <><span aria-hidden>{format(shown)}</span><span className="sr-only">{format(value)}</span></>;
 }

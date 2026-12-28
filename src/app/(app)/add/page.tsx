@@ -30,15 +30,35 @@ export default function Add() {
 }
 
 const OTHER = [
-  ["/add?type=expense", "Expense", "Rent, fuel, dinner. No bill needed.", PenLine],
-  ["/add?type=purchase", "Purchase", "Type in what you bought.", ShoppingBag],
-  ["/products/edit", "Product", "Something you own, with its warranty.", Refrigerator],
-  ["/import", "Spreadsheet", "Bring in a CSV or Excel file.", FileSpreadsheet],
+  ["/add?type=expense", "Expense", "Rent, fuel, dinner. No bill needed.", PenLine, "bg-yellow text-on-yellow"],
+  ["/add?type=purchase", "Purchase", "Type in what you bought.", ShoppingBag, "bg-pink text-on-pink"],
+  ["/products/edit", "Product", "Something you own, with its warranty.", Refrigerator, "bg-sky text-on-sky"],
+  ["/import", "Spreadsheet", "Bring in a CSV or Excel file.", FileSpreadsheet, "bg-ink text-paper"],
 ] as const;
+
+/** The bill being read, with a scan line passing over it. */
+function Scanning({ src }: { src: string }) {
+  return (
+    <div aria-hidden className="relative h-44 w-32 shrink-0 -rotate-3 overflow-hidden rounded-md bg-[#fff] sm:h-56 sm:w-40">
+      {src
+        // eslint-disable-next-line @next/next/no-img-element -- a private local file
+        ? <img src={src} alt="" className="size-full object-cover object-top" />
+        : <Lines />}
+      <div className="scan absolute inset-x-0 h-1 bg-yellow shadow-[0_-14px_22px_6px_rgb(255_229_92/0.55)]" />
+    </div>
+  );
+}
+const Lines = () => <div className="space-y-3 p-4">{[70, 45, 100, 100, 85, 100, 60].map((w, i) => <div key={i} className="h-2 rounded-full bg-[#ced4ff]" style={{ width: `${w}%` }} />)}</div>;
+/** Three blank copies waiting for a bill. */
+const Stack = () => (
+  <div aria-hidden className="absolute top-1/2 right-0 hidden h-48 w-44 -translate-y-1/2 sm:block">
+    <div className="absolute inset-0 translate-x-3 rotate-12 rounded-md bg-yellow" /><div className="absolute inset-0 rotate-3 rounded-md bg-[#ffcfe0]" /><div className="absolute inset-0 -translate-x-2 -rotate-6 rounded-md bg-[#fff]"><Lines /></div>
+  </div>
+);
 
 function Choose({ shared }: { shared: boolean }) {
   const router = useRouter();
-  const [job, setJob] = useState<{ name: string; message: string; fraction?: number } | null>(null);
+  const [job, setJob] = useState<{ name: string; message: string; fraction?: number; preview: string } | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [over, setOver] = useState(false);
   const busy = useRef(false);
@@ -51,13 +71,15 @@ function Choose({ shared }: { shared: boolean }) {
     const wrong: string[] = [];
     for (const [i, f] of files.entries()) {
       const name = files.length > 1 ? `${f.name} (${i + 1} of ${files.length})` : f.name;
-      setJob({ name, message: "Opening" });
+      const preview = f.type.startsWith("image/") ? URL.createObjectURL(f) : "";
+      setJob({ name, preview, message: "Opening" });
       try {
-        const r = await takeIn(f, (message, fraction) => setJob({ name, message, fraction }));
+        const r = await takeIn(f, (message, fraction) => setJob({ name, preview, message, fraction }));
         first ||= r.docId;
       } catch (e) {
         wrong.push(e instanceof Error ? e.message : `${f.name} could not be saved.`);
       }
+      if (preview) URL.revokeObjectURL(preview);
     }
     busy.current = false;
     setJob(null);
@@ -89,14 +111,18 @@ function Choose({ shared }: { shared: boolean }) {
         className={cx("on-field rounded-2xl bg-field px-6 py-9 text-on-field transition-shadow sm:px-10 sm:py-12", over && "ring-4 ring-yellow ring-offset-4 ring-offset-paper")}
       >
         {job ? (
-          <div role="status" aria-live="polite" className="min-h-40">
+          <div className="flex items-center gap-6 sm:gap-10">
+            <Scanning src={job.preview} />
+            <div role="status" aria-live="polite" className="min-w-0 flex-1">
             <p className="text-2xl font-bold [font-stretch:112%]">{job.message}</p>
             <p className="mt-1 truncate text-field-soft">{job.name}</p>
             <div className="mt-6 h-2 overflow-hidden rounded-full bg-[rgb(255_255_255/0.25)]"><div className={cx("h-full origin-left rounded-full bg-yellow transition-transform", job.fraction === undefined && "animate-pulse")} style={{ transform: `scaleX(${job.fraction ?? 0.08})` }} /></div>
             <p className="mt-4 text-field-soft">Reading happens on this device. The bill is not uploaded.</p>
+            </div>
           </div>
         ) : (
-          <div className="min-h-40">
+          <div className="relative min-h-40 sm:pr-56">
+            <Stack />
             <h2 className="text-[1.75rem]">Upload a bill</h2>
             <p className="mt-2 max-w-[48ch] text-field-soft">A PDF or a clear photo of the whole bill. We read it, then you check it before anything is saved.</p>
             <div className="mt-6 flex flex-wrap gap-3">
@@ -116,8 +142,8 @@ function Choose({ shared }: { shared: boolean }) {
 
       <h2 className="mt-9 mb-1 text-xl">Or add it yourself</h2>
       <ul className="rows">
-        {OTHER.map(([href, title, note, Icon]) => (
-          <li key={href}><Link href={href} className="flex min-h-16 items-center gap-4 rounded-lg px-2 py-2 hover:bg-wash"><Icon size={24} className="shrink-0 text-blue" aria-hidden /><span><b className="block">{title}</b><span className="text-soft">{note}</span></span></Link></li>
+        {OTHER.map(([href, title, note, Icon, look]) => (
+          <li key={href}><Link href={href} className="group flex min-h-20 items-center gap-4 rounded-lg px-2 py-2 transition-colors hover:bg-wash"><span className={cx("grid size-13 shrink-0 place-items-center rounded-xl transition-transform group-hover:-rotate-6", look)}><Icon size={24} aria-hidden /></span><span><b className="block">{title}</b><span className="text-soft">{note}</span></span></Link></li>
         ))}
       </ul>
     </Page>

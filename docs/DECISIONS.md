@@ -1,0 +1,23 @@
+# What differs from the original plan, and why
+
+| Plan | What was built | Why |
+|---|---|---|
+| Python server reading bills | Reading happens in the browser | Costs nothing, and private bills never leave the device. PyMuPDF is also AGPL or paid, which is a risk for a closed product |
+| Login first | Works with no login | People can try it at once. Login is needed only for sync and sharing |
+| Separate Expenses and Transactions screens | One Bills screen with filters | They showed the same records twice |
+| Separate Warranties and Repairs screens | Tabs inside Products, plus each product's page | They only make sense next to the product |
+| Product pictures from a catalogue | The user's own photo, or a drawing of the type of product | There is no free, reliable catalogue, and a wrong picture is worse than none |
+| Push reminders | Reminders in the app, plus a calendar file | Push to a closed app needs a server |
+| Handwritten bills | Not supported | Free OCR is not reliable on handwriting |
+| Paid plans | Not built | Charging needs a payment gateway, which the plan excludes |
+
+## Changes to the planned database
+
+The corrected version is in `supabase/migrations/0001_schema.sql`.
+
+- `transactions` gains category, invoice number, due date, billing period, a link to its recurring bill and a link from a refund to its purchase.
+- `merchants` gains an owner. One shared list would show every user where others shop.
+- `document_links` is new, so a manual or warranty card can belong to a product.
+- `household_invites` is new. It stores only a hash of each invitation code.
+- Repairs and servicing link to the bill instead of storing their own cost, so money is never counted twice.
+- A record is private unless its owner shares it with the household. The database itself enforces this with Row Level Security. `supabase/tests/run.sh` checks it with four users: owner, member, viewer and stranger.
