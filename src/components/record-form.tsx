@@ -3,12 +3,12 @@ import { Paperclip, Plus, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { classifyItem } from "@/lib/categories";
-import { addDays, addMonths, nextOccurrence, pretty } from "@/lib/dates";
+import { classifyItem, isKept, isMonthly } from "@/lib/categories";
+import { addDays, addMonths, nextOccurrence, pretty, today } from "@/lib/dates";
 import { findDuplicates } from "@/lib/duplicates";
 import { ACCEPT, attachOps } from "@/lib/intake";
 import { CURRENCIES, money, toInput, toPaise } from "@/lib/money";
-import { commit, newId, useDB, type Op } from "@/lib/store";
+import { commit, newId, settingsOf, useDB, type Op } from "@/lib/store";
 import type { Certainty, Extraction, Item, ItemKind, Transaction, TxType } from "@/lib/types";
 import { Amount, Area, Button, CategoryPick, Check, cx, Field, Notice, Pick, say, Text, useBusy } from "./ui";
 
@@ -18,6 +18,10 @@ export const KINDS: [ItemKind, string][] = [["product", "Product"], ["consumable
 
 type Track = "no" | "one" | "each";
 type Row = { id: string; description: string; kind: ItemKind; categoryId: string; qty: string; unit: string; unitPrice: string; discount: number; tax: number; total: string; track: Track; serial: string; warranty: string; check: boolean; tracked: boolean };
+
+/** Kept things are ticked for Products from the start; several of one thing become separate records. */
+const trackFor = (kind: ItemKind, categoryId: string, qty: number, warranty = 0): Track =>
+  kind !== "product" || !(isKept(categoryId) || warranty) ? "no" : Number.isInteger(qty) && qty > 1 && qty <= 10 ? "each" : "one";
 
 const rowFrom = (i: Partial<Row>): Row => ({ id: newId(), description: "", kind: "other", categoryId: "", qty: "1", unit: "", unitPrice: "", discount: 0, tax: 0, total: "", track: "no", serial: "", warranty: "", check: false, tracked: false, ...i });
 
@@ -44,11 +48,13 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
     id: i.id, description: i.description, kind: i.kind, categoryId: i.categoryId, qty: String(i.qty), unit: i.unit, unitPrice: toInput(i.unitPrice), discount: i.discount, tax: i.tax, total: toInput(i.total),
     tracked: db.products.some((p) => p.itemId === i.id),
   })).concat((extraction?.items ?? []).map((i) => rowFrom({
-    description: i.description, kind: i.kind, categoryId: i.categoryId, qty: String(i.qty), unit: i.unit, unitPrice: toInput(i.unitPrice), total: toInput(i.total), serial: i.serial, warranty: i.warrantyMonths ? String(i.warrantyMonths) : "", check: i.check,
+    description: i.description, kind: i.kind, categoryId: i.categoryId, qty: String(i.qty), unit: i.unit, unitPrice: toInput(i.unitPrice), total: toInput(i.total), serial: i.serial, warranty: i.warrantyMonths ? String(i.warrantyMonths) : "", check: i.check, track: trackFor(i.kind, i.categoryId, i.qty, i.warrantyMonths),
   }))));
   const [files, setFiles] = useState<File[]>([]);
   const [repairOf, setRepairOf] = useState(() => db.repairs.find((r) => r.transactionId === initial.id && initial.id)?.productId ?? "");
   const [more, setMore] = useState(!isNew || !!docId);
+  const [repeat, setRepeat] = useState<boolean | null>(null); // null: not touched, so use the suggestion
+  const [notLinked, setNotLinked] = useState(false);
   const [tried, setTried] = useState(false);
 
   const up = (p: Partial<Transaction>) => setT((x) => ({ ...x, ...p }));
@@ -91,6 +97,10 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
   const dupes = useMemo(() => findDuplicates(db, { id, merchant: t.merchant, date: t.date, total: effective, invoiceNo: t.invoiceNo, type: t.type }, hash, docId), [db, id, t.merchant, t.date, effective, t.invoiceNo, t.type, hash, docId]);
   const same = (a: string, b: string) => !!a && !!b && a.toLowerCase().includes(b.toLowerCase().split(" ")[0]);
   const template = db.recurring.find((r) => r.active && !t.recurringId && isNew && (same(t.merchant, r.merchant) || same(r.merchant, t.merchant)));
+  const linked = t.recurringId || (template && !notLinked && template.categoryId === t.categoryId ? template.id : "");
+  const own = settingsOf(db).currency;
+  const canRepeat = isNew && t.type !== "refund" && t.type !== "credit" && !template && !t.recurringId && t.currency === own && isMonthly(t.categoryId);
+  const repeats = canRepeat && !!t.date && (repeat ?? t.date >= addDays(today(), -45)); // an old bill says nothing about next month
   const merchants = [...new Set(db.transactions.map((x) => x.merchant).filter(Boolean))];
   const attached = isNew ? [] : db.links.filter((l) => l.entity === "transaction" && l.entityId === id).flatMap((l) => db.docs.filter((d) => d.id === l.docId).map((d) => ({ link: l, doc: d })));
   const isMoneyIn = t.type === "refund" || t.type === "credit";
@@ -103,7 +113,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
     }
     const amountPaid = isMoneyIn || t.payStatus === "paid" ? effective : t.payStatus === "unpaid" ? 0 : paise(amt.paid);
     const tx: Transaction = {
-      ...t, id, title: t.title.trim(), merchant: t.merchant.trim(), categoryId: t.categoryId || "other/miscellaneous", total: effective, amountPaid, payStatus: isMoneyIn ? "paid" : t.payStatus,
+      ...t, recurringId: isMoneyIn ? "" : linked, id, title: t.title.trim(), merchant: t.merchant.trim(), categoryId: t.categoryId || "other/miscellaneous", total: effective, amountPaid, payStatus: isMoneyIn ? "paid" : t.payStatus,
       discount: disc, tax, charges, roundOff: round, subtotal: rows.length ? rowSum : t.subtotal, refundOf: isMoneyIn ? t.refundOf : "",
     };
     const ops: Op[] = [{ table: "transactions", put: tx }];
@@ -140,8 +150,18 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
     const rec = db.recurring.find((r) => r.id === tx.recurringId);
     if (isNew && rec && tx.date >= addDays(rec.nextDue, -20)) ops.push({ table: "recurring", put: { ...rec, nextDue: nextOccurrence(rec.start, rec.frequency, rec.customDays, rec.nextDue) } });
 
+    if (repeats) {
+      const rid = newId();
+      const start = tx.dueDate || tx.date;
+      const latest = start > today() ? start : today();
+      tx.recurringId = rid;
+      ops.push({ table: "recurring", put: { id: rid, title: tx.title, merchant: tx.merchant, categoryId: tx.categoryId, amount: tx.total, frequency: "monthly", customDays: 30, start, nextDue: nextOccurrence(start, "monthly", 30, latest), remindDays: 3, active: true } });
+    }
+
     const undo = await commit(ops);
-    say(isNew ? "Saved" : "Changes saved", undo);
+    const added = rows.reduce((n, r) => n + (r.track === "no" || r.tracked ? 0 : r.track === "each" ? Math.round(Number(r.qty)) : 1), 0);
+    const also = [added > 0 && `${added} in Products`, repeats && "reminder in Recurring"].filter(Boolean).join(", ");
+    say(isNew ? (also ? `Saved. Also added: ${also}` : "Saved") : "Changes saved", undo);
     const next = docId && db.docs.find((d) => d.status === "review" && d.id !== docId);
     router.replace(next ? `/review?doc=${next.id}` : `/transactions/view?id=${id}${isNew ? "&new=1" : ""}`);
   });
@@ -174,7 +194,11 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
         {!isMoneyIn && t.payStatus !== "paid" && <Text label="Due date" type="date" value={t.dueDate} onChange={(dueDate) => up({ dueDate })} hint="We remind you 3 days before." />}
       </div>
 
-      {template && <Notice><div className="flex flex-wrap items-center justify-between gap-2"><span>Is this the bill for <b>{template.title}</b>, due {pretty(template.nextDue)}?</span><Button onClick={() => up({ recurringId: template.id })}>Yes, link it</Button></div></Notice>}
+      {t.currency !== own && <Notice>This record is in {t.currency}. It is saved with your bills, but totals and reports only add up {own}.</Notice>}
+      {template && !isMoneyIn && (linked === template.id
+        ? <Notice><div className="flex flex-wrap items-center justify-between gap-2"><span>This will be recorded as a payment for <b>{template.title}</b>.</span><Button onClick={() => setNotLinked(true)}>It is something else</Button></div></Notice>
+        : <Notice><div className="flex flex-wrap items-center justify-between gap-2"><span>Is this the bill for <b>{template.title}</b>, due {pretty(template.nextDue)}?</span><Button onClick={() => up({ recurringId: template.id })}>Yes, link it</Button></div></Notice>)}
+      {canRepeat && <Check label="Comes every month. Add it to Recurring and remind me" checked={repeats} onChange={setRepeat} />}
 
       <fieldset>
         <div className="mb-2 flex items-center justify-between gap-3">
@@ -188,7 +212,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
             return (
               <li key={r.id} className={cx("rounded-xl border p-3 sm:p-4", r.check ? "border-2 border-ink" : "border-line")}>
                 <div className="flex items-end gap-2">
-                  <Text label={`Item ${n + 1}`} wrap="flex-1" value={r.description} onChange={(description) => setRow(r.id, { description })} onBlur={() => { if (r.description && !r.categoryId) { const g = classifyItem(r.description, t.categoryId); setRow(r.id, { categoryId: g.categoryId, kind: g.kind }); } }} />
+                  <Text label={`Item ${n + 1}`} wrap="flex-1" value={r.description} onChange={(description) => setRow(r.id, { description })} onBlur={() => { if (r.description && !r.categoryId) { const g = classifyItem(r.description, t.categoryId); setRow(r.id, { categoryId: g.categoryId, kind: g.kind, track: trackFor(g.kind, g.categoryId, Number(r.qty)) }); } }} />
                   <Button look="text" aria-label={`Remove item ${n + 1}`} onClick={() => setRows(rows.filter((x) => x.id !== r.id))}><Trash2 size={20} aria-hidden /></Button>
                 </div>
                 <div className="mt-3 grid grid-cols-6 gap-3">

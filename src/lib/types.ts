@@ -171,6 +171,7 @@ export type ExtractedItem = {
 export type Extraction = {
   engine: "pdf-text" | "ocr" | "none";
   text: string;
+  currency?: string; // printed on the bill; "" or missing when it does not say
   docType: string;
   merchant: string;
   gstin: string;

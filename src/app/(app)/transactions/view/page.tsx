@@ -2,19 +2,21 @@
 import { Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
 import { DocView } from "@/components/doc-view";
 import { KINDS, TYPES } from "@/components/record-form";
-import { Button, Empty, LinkButton, Page, say, Section, Tag, useBusy } from "@/components/ui";
+import { Button, Dialog, Empty, LinkButton, Page, say, Section, Tag, useBusy } from "@/components/ui";
 import { categoryName, groupOf } from "@/lib/categories";
 import { pretty, relative } from "@/lib/dates";
 import { money } from "@/lib/money";
 import { owed } from "@/lib/reports";
-import { allCategories, commit, deleteTransactionOps, useDB } from "@/lib/store";
+import { allCategories, commit, deleteBillAndMadeOps, deleteTransactionOps, madeByBill, useDB, type Op } from "@/lib/store";
 
 export default function ViewTransaction() {
   const db = useDB();
   const router = useRouter();
   const [busy, run] = useBusy();
+  const [asking, setAsking] = useState(false);
   const q = useSearchParams();
   const id = q.get("id");
   const t = db.transactions.find((x) => x.id === id);
@@ -32,6 +34,9 @@ export default function ViewTransaction() {
   const refunds = db.transactions.filter((x) => x.refundOf === t.id);
   const left = owed(t);
   const group = groupOf(cats, t.categoryId);
+  const made = madeByBill(db, t.id);
+  const alsoMade = [...made.products.map((p) => `${p.name} in Products`), ...made.recurring.map((r) => `${r.title} in Recurring`)];
+  const remove = (ops: Op[]) => run(async () => { const undo = await commit(ops); router.replace("/transactions"); say(docs.length ? "Record and its original deleted" : "Record deleted", undo); });
   const facts: [string, React.ReactNode][] = ([
     ["Type", TYPES.find(([v]) => v === t.type)![1]],
     ["Category", categoryName(cats, t.categoryId) + (group.id !== t.categoryId ? ` in ${group.name}` : "")],
@@ -49,8 +54,16 @@ export default function ViewTransaction() {
     <Page title={t.title} actions={<>
       {left > 0 && <Button look="main" disabled={busy} onClick={() => run(async () => say("Marked as paid", await commit([{ table: "transactions", put: { ...t, payStatus: "paid", amountPaid: t.total } }])))}>Mark {m(left)} as paid</Button>}
       <LinkButton href={`/transactions/edit?id=${t.id}`}><Pencil size={18} aria-hidden />Edit</LinkButton>
-      <Button disabled={busy} onClick={() => run(async () => { const undo = await commit(deleteTransactionOps(db, t.id)); router.replace("/transactions"); say(docs.length ? "Record and its original deleted" : "Record deleted", undo); })}><Trash2 size={18} aria-hidden />Delete</Button>
+      <Button disabled={busy} onClick={() => (alsoMade.length ? setAsking(true) : remove(deleteTransactionOps(db, t.id)))}><Trash2 size={18} aria-hidden />Delete</Button>
     </>}>
+      {asking && <Dialog title="Delete what it added too?" onClose={() => setAsking(false)}>
+        <p>This bill also added:</p>
+        <ul className="mt-2 list-disc pl-5">{alsoMade.map((x) => <li key={x}>{x}</li>)}</ul>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Button look="red" disabled={busy} onClick={() => remove(deleteBillAndMadeOps(db, t.id))}>Delete everything</Button>
+          <Button disabled={busy} onClick={() => remove(deleteTransactionOps(db, t.id))}>Delete only the bill</Button>
+        </div>
+      </Dialog>}
       <div className="grid items-start gap-9 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div>
           <div className={`torn rounded-t-2xl bg-pink px-6 pt-6 text-on-pink ${q.has("new") ? "printing" : ""}`}>

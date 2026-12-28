@@ -170,6 +170,26 @@ export function deleteTransactionOps(s: State, id: string): Op[] {
   ];
 }
 
+/** What a bill put into other screens: the products bought on it, and a reminder no other payment uses. */
+export function madeByBill(s: State, id: string) {
+  const rid = s.transactions.find((t) => t.id === id)?.recurringId;
+  return {
+    products: s.products.filter((p) => p.transactionId === id),
+    recurring: s.recurring.filter((r) => r.id === rid && s.transactions.every((t) => t.id === id || t.recurringId !== rid)),
+  };
+}
+
+/** Undo a bill completely, including what it added elsewhere. Used when it was read or entered wrongly. */
+export function deleteBillAndMadeOps(s: State, id: string): Op[] {
+  const made = madeByBill(s, id);
+  const gone = new Set(made.products.map((p) => p.id));
+  return [
+    ...deleteTransactionOps(s, id).filter((o) => !(o.table === "products" && "put" in o && gone.has(o.put.id))),
+    ...made.products.flatMap((p) => deleteProductOps(s, p.id)),
+    ...made.recurring.map((r) => ({ table: "recurring" as const, del: r.id })),
+  ];
+}
+
 export function deleteWarrantyOps(s: State, id: string): Op[] {
   return [{ table: "warranties", del: id }, ...s.claims.filter((c) => c.warrantyId === id).map((c) => ({ table: "claims" as const, del: c.id })), ...unlinkOps(s, "warranty", [id])];
 }

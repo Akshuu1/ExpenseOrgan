@@ -8,6 +8,8 @@
 | Separate Warranties and Repairs screens | Tabs inside Products, plus each product's page | They only make sense next to the product |
 | Product pictures from a catalogue | The user's own photo, or a drawing of the type of product | There is no free, reliable catalogue, and a wrong picture is worse than none |
 | Push reminders | Reminders in the app, plus a calendar file | Push to a closed app needs a server |
+| Total found by the word "Total" | Every hint votes: total lines, cash minus change, subtotal plus tax, sum of rows | One misread word or a lost decimal point no longer decides the amount |
+| Products and reminders added by hand | Saving a bill pre-ticks things you keep, and monthly bills, and deleting it offers to remove both | One entry should fill every screen, and a wrong one should be easy to undo |
 | Handwritten bills | Not supported | Free OCR is not reliable on handwriting |
 | Paid plans | Not built | Charging needs a payment gateway, which the plan excludes |
 

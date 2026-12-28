@@ -71,9 +71,9 @@ const RULES: [string, ItemKind, string][] = [
   ["shopping-fashion/watches", "product", "watch|smartwatch"],
   ["shopping-fashion/accessories", "product", "belt|cap|sunglass|scarf|tie"],
   ["health-personal-care/pharmacy", "consumable", "tablet|tab|capsule|syrup|paracetamol|dolo|crocin|ointment|pharmacy|medicine|strip"],
-  ["health-personal-care/personal-care", "consumable", "shampoo|soap|toothpaste|face wash|sanitary|deodorant|conditioner|moisturi|sunscreen|razor|toothbrush"],
+  ["health-personal-care/personal-care", "consumable", "shampoo|soap|toothpaste|face wash|sanitary|deodorant|desodorisant|cosmetic|cosmetique|perfume|lipstick|conditioner|moisturi|sunscreen|razor|toothbrush"],
   ["grocery-household/cleaning-products", "consumable", "detergent|surf excel|vim|harpic|lizol|phenyl|dishwash|floor cleaner"],
-  ["grocery-household/household-supplies", "consumable", "tissue|garbage bag|foil|napkin|battery|agarbatti"],
+  ["grocery-household/household-supplies", "consumable", "tissue|garbage bag|foil|napkin|battery|agarbatti|incense|encens|candle"],
   ["grocery-household/dairy", "consumable", "milk|curd|paneer|butter|cheese|ghee|dahi|yogurt|amul"],
   ["grocery-household/fruits-vegetables", "consumable", "onion|potato|tomato|banana|apple|mango|spinach|carrot|vegetable|fruit|lemon|ginger|garlic|coriander"],
   ["food-dining/beverages", "food", "coffee|cappuccino|latte|tea|chai|lassi|juice|soda|cola|coke|mocktail|beer|lime|smoothie|mineral water|cold drink"],
@@ -110,6 +110,7 @@ const BILL_RULES: [string, string, string][] = [
   ["food-dining/restaurants", "Restaurant receipt", "restaurant|kitchen|dhaba|bhavan|biryani|fssai.*table|table no|covers|dine in|dine-in|kot"],
   ["health-personal-care/pharmacy", "Shopping receipt", "pharmacy|medical store|medicals|chemist|apollo|medplus|netmeds"],
   ["grocery-household/food-groceries", "Grocery bill", "supermarket|super market|kirana|grocery|provision|dmart|d-mart|more retail|reliance fresh|bigbasket|blinkit|zepto|nature's basket|spencer"],
+  ["home-furniture/decor", "Shopping receipt", "zara home|home centre|h&m home|chumbak"],
   ["shopping-fashion/clothing", "Shopping receipt", "zara|h&m|westside|zudio|pantaloons|lifestyle|myntra|garments|textiles|fashion|apparel|boutique"],
   ["electronics-appliances", "Retail invoice", "croma|reliance digital|vijay sales|electronics|samsung|lg electronics|imei"],
   ["home-furniture/furniture", "Retail invoice", "ikea|pepperfry|urban ladder|furniture"],
@@ -135,3 +136,9 @@ export function classifyBill(merchant: string, text: string): { categoryId: stri
   const hit = compiledBills.find((r) => r.re.test(merchant)) ?? compiledBills.find((r) => r.re.test(text));
   return hit ? { categoryId: hit.id, docType: hit.docType } : { categoryId: "", docType: "Other" };
 }
+
+/** Things people keep for years and may need a warranty for. These go to Products unless unticked. */
+export const isKept = (categoryId: string) => /^electronics-appliances(?!\/device-accessories)|^home-furniture\/furniture|^transport-vehicles\/vehicles$/.test(categoryId);
+
+/** Bills that normally come back every month. */
+export const isMonthly = (categoryId: string) => /^bills-utilities\/(electricity|water|gas|internet|mobile|dth)|^home-living\/(rent|maintenance|domestic|security)|^entertainment-subscriptions\/(streaming|music|software|memberships)|^health-personal-care\/fitness/.test(categoryId);

@@ -5,6 +5,7 @@ import { DocView } from "@/components/doc-view";
 import { RecordForm } from "@/components/record-form";
 import { Button, Empty, LinkButton, Notice, Page, say, useBusy } from "@/components/ui";
 import { blankTransaction } from "@/lib/import";
+import { CURRENCIES } from "@/lib/money";
 import { commit, deleteDocOps, settingsOf, useDB } from "@/lib/store";
 import type { Transaction } from "@/lib/types";
 
@@ -21,7 +22,7 @@ export default function Review() {
   const waiting = db.docs.filter((d) => d.status === "review").length - 1;
   const unpaid = !!x?.dueDate && !x.payMethod;
   const initial: Transaction = {
-    ...blankTransaction(currency),
+    ...blankTransaction(x?.currency && CURRENCIES.includes(x.currency) ? x.currency : currency),
     ...(x && {
       title: x.merchant || x.docType, merchant: x.merchant, date: x.date, gstin: x.gstin, invoiceNo: x.invoiceNo, dueDate: x.dueDate, period: x.period, categoryId: x.categoryId,
       subtotal: x.subtotal, discount: x.discount, tax: x.tax, roundOff: x.roundOff, total: x.total, payMethod: x.payMethod,
