@@ -3,7 +3,22 @@ const CACHE = "ownly-v1";
 const INBOX = "ownly-inbox";
 const BASE = new URL(self.registration.scope).pathname; // "/" or "/repo-name/"
 
-self.addEventListener("install", () => self.skipWaiting());
+const PAGES = ["", "home/", "add/", "review/", "transactions/", "transactions/view/", "transactions/edit/", "products/", "products/view/", "products/edit/", "recurring/", "reports/", "import/", "settings/"];
+
+// Save every page and the scripts it needs, so the app opens offline after one visit.
+async function precache() {
+  const cache = await caches.open(CACHE);
+  const files = new Set();
+  await Promise.allSettled(PAGES.map(async (p) => {
+    const res = await fetch(BASE + p, { cache: "no-cache" });
+    if (!res.ok) return;
+    for (const m of (await res.clone().text()).matchAll(/(?:src|href)="([^"]*\/_next\/static\/[^"]+)"/g)) files.add(m[1].replaceAll("&amp;", "&"));
+    await cache.put(BASE + p, res);
+  }));
+  await Promise.allSettled([...files].map((f) => cache.add(f)));
+}
+
+self.addEventListener("install", (e) => e.waitUntil(precache().then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) =>
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== INBOX).map((k) => caches.delete(k)))).then(() => self.clients.claim())),
 );

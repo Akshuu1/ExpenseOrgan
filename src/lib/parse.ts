@@ -47,16 +47,18 @@ const GENERIC = /^(tax\s*invoice|invoice|bill|cash\s*(memo|bill)|receipt|retail 
 function findMerchant(lines: string[]): { value: string; how: Certainty } {
   for (const l of lines) {
     const m = l.match(/(?:sold by|seller|merchant|billed by)\s*[:\-]\s*(.+)/i);
-    if (m && /[a-z]{3}/i.test(m[1])) return { value: tidy(m[1]), how: "labelled" };
+    if (m && /[a-z]{3}/i.test(m[1])) return { value: nameCase(tidy(m[1])), how: "labelled" };
   }
   for (const l of lines.slice(0, 6)) {
     const name = tidy(l.replace(/tax invoice|cash memo|bill of supply/gi, ""));
     if ((name.match(/[a-z]/gi) ?? []).length < 3 || GENERIC.test(name) || META.test(name) || ADDRESS.test(name) || findDate(name)) continue;
-    return { value: name, how: "guess" };
+    return { value: nameCase(name), how: "guess" };
   }
   return { value: "", how: "missing" };
 }
 
+/** "FRESH BASKET SUPERMARKET" reads better as a name; short ones like BESCOM are left alone. */
+const nameCase = (s: string) => (s === s.toUpperCase() && s.includes(" ") ? s.toLowerCase().replace(/(^|[\s.&(-])[a-z]/g, (c) => c.toUpperCase()) : s);
 const tidy = (s: string) => s.replace(/\s{2,}.*/, "").replace(/^[^a-z0-9]+|[^a-z0-9.)&]+$/gi, "").trim();
 
 function parseItem(raw: string, hasHsn: boolean): Omit<ExtractedItem, "kind" | "categoryId"> | null {
@@ -64,7 +66,13 @@ function parseItem(raw: string, hasHsn: boolean): Omit<ExtractedItem, "kind" | "
   // Everything after the last word is numbers: "Cotton shirt  6205  2  899.00  1,798.00"
   const m = line.match(/^(.*?[a-z)\]"'][^\s]*)\s+((?:[x×@*]\s*)?(?:₹|rs\.?\s?)?-?\d[\d,.\s%₹x×@*]*(?:(?:nos?|pcs?|kgs?|gms?|ltrs?|units?|pack)\.?\s*[\d,.\s%₹x×@*]*)?)$/i);
   if (!m) return null;
-  const tail = m[2];
+  let [, name, tail] = m;
+  // "Atta 5kg  1  265  265": a size stuck to its unit belongs to the name, not the numbers.
+  const size = tail.match(/^\d+(?:\.\d+)?(?:kgs?|gms?|ltrs?|pcs?)\b\s*/i);
+  if (size && amounts(tail.slice(size[0].length)).length) {
+    name += ` ${size[0].trim()}`;
+    tail = tail.slice(size[0].length);
+  }
   let nums = amounts(tail.replace(/\d+(\.\d+)?\s*%/g, " "));
   if (hasHsn && nums.length > 2 && nums[0] >= 100000 && nums[0] % 100 === 0 && nums[0] <= 9999999900) nums = nums.slice(1);
   if (!nums.length) return null;
@@ -91,7 +99,7 @@ function parseItem(raw: string, hasHsn: boolean): Omit<ExtractedItem, "kind" | "
     check = !found;
   }
   const unit = tail.match(/\b(kg|gm|ltr|pack)/i)?.[1].toLowerCase() ?? "";
-  return { description: tidy(m[1]), qty, unit, unitPrice, total, serial: "", warrantyMonths: 0, check };
+  return { description: tidy(name), qty, unit, unitPrice, total, serial: "", warrantyMonths: 0, check };
 }
 
 export function parseBill(text: string, engine: Extraction["engine"] = "ocr"): Extraction {

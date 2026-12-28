@@ -55,14 +55,15 @@ export function parseQuery(input: string, now = today()): Query {
     const first = makeDate(y, month, 1);
     range(first, endOfMonth(first), `${MONTHS[month - 1]} ${y}`);
   });
-  take(/\b(?:in |from )?(20\d\d)\b/, (m) => { if (!out.from) range(`${m[1]}-01-01`, `${m[1]}-12-31`, m[1]); });
+  take(/(?<=\s)(?:in |from )?(20\d\d)(?=\s)/, (m) => { if (!out.from) range(`${m[1]}-01-01`, `${m[1]}-12-31`, m[1]); });
   take(/\b(?:my )?(?:last|latest|most recent)\b/, () => {
     out.latest = true;
     out.chips.push("Most recent one");
   });
 
-  for (const w of q.split(/[^\p{L}\p{N}&/-]+/u)) {
-    if (!w || w === "-") continue;
+  for (const part of q.split(/[^\p{L}\p{N}&/.-]+/u)) {
+    const w = part.replace(/^[.-]+|[.-]+$/g, "");
+    if (!w) continue;
     if (TYPE_WORDS[w]) {
       out.type = TYPE_WORDS[w];
       out.chips.push(`${out.type[0].toUpperCase()}${out.type.slice(1)}s`);
@@ -79,7 +80,7 @@ function haystack(s: State, t: Transaction): string {
   const repaired = s.repairs.filter((r) => r.transactionId === t.id).map((r) => s.products.find((p) => p.id === r.productId));
   const cat = (id: string) => `${categoryName(cats, id)} ${groupOf(cats, id).name}`;
   return [
-    t.title, t.merchant, t.invoiceNo, t.notes, t.payMethod, cat(t.categoryId),
+    t.title, t.merchant, t.invoiceNo, String(t.total / 100), t.notes, t.payMethod, cat(t.categoryId),
     ...its.map((i) => `${i.description} ${cat(i.categoryId)}`),
     ...[...products, ...repaired].map((p) => (p ? `${p.name} ${p.brand} ${p.model} ${p.serial} ${cat(p.categoryId)}` : "")),
   ].join(" ").toLowerCase();

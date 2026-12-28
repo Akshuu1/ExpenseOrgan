@@ -71,6 +71,12 @@ describe("search understands the PRD's examples", () => {
     expect(r.length).toBe(2);
     expect(r.every((t) => t.type === "purchase" && t.total >= 500000)).toBe(true);
   });
+  it("finds invoice numbers that contain a year, and exact amounts", () => {
+    const t = { ...s.transactions[0], id: "inv", invoiceNo: "SE/2026/0471", total: 4269200 };
+    const s2 = { ...s, transactions: [...s.transactions, t] };
+    expect(runQuery(s2, parseQuery("SE/2026/0471", NOW)).map((x) => x.id)).toEqual(["inv"]);
+    expect(runQuery(s2, parseQuery("42692", NOW)).map((x) => x.id)).toEqual(["inv"]);
+  });
   it("AC does not match accessories", () => expect(search("ac").every((t) => !/Refrig|Winter/.test(t.title))).toBe(true));
 });
 

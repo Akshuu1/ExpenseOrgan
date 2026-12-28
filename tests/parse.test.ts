@@ -70,6 +70,7 @@ Aashirvaad Atta 5kg  1  265.00  265.00
 Total  401.00
 CGST 4.20
 SGST 4.20`);
+    expect(x.items.map((i) => i.description)).toEqual(["Amul Milk 1L", "Aashirvaad Atta 5kg"]);
     expect(x.total).toBe(40100);
     expect(x.issues).toEqual([]);
   });
