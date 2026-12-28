@@ -100,3 +100,12 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* Landing: the three copies peel apart once. Resting positions are the default, so the
+   picture is complete even if the animation never runs. */
+.copy-a { rotate: -3deg; animation: peel-a 0.9s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.copy-b { rotate: 2deg; animation: peel-b 1.1s 0.1s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.copy-c { rotate: 5deg; animation: peel-c 1.25s 0.15s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+@keyframes peel-a { from { rotate: 0deg; translate: 15% 8%; } }
+@keyframes peel-b { from { rotate: 0deg; translate: -45% -20%; } }
+@keyframes peel-c { from { rotate: 0deg; translate: -55% -75%; } }
