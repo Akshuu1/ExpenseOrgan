@@ -189,6 +189,54 @@ function tableLines(c: HTMLCanvasElement, erase: boolean): number {
   return down.size;
 }
 
+/**
+ * Invoices love a coloured bar with the total in white. The reader only knows dark letters on light paper, so
+ * find wide, mostly dark blocks and swap light and dark inside them.
+ */
+function invertBars(c: HTMLCanvasElement) {
+  const { width: w, height: h } = c;
+  const { v, put } = greys(c);
+  const size = Math.max(6, Math.round(w / 90));
+  const cols = Math.floor(w / size), rows = Math.floor(h / size);
+  const isDark = (x0: number, y0: number, x1: number, y1: number) => {
+    let n = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (v[y * w + x] < 160) n++;
+    return n / Math.max(1, (x1 - x0) * (y1 - y0));
+  };
+  const cells = new Uint8Array(cols * rows);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) cells[y * cols + x] = isDark(x * size, y * size, (x + 1) * size, (y + 1) * size) > 0.5 ? 1 : 0;
+  let found = false;
+  for (let at = 0; at < cells.length; at++) {
+    if (cells[at] !== 1) continue;
+    let left = cols, right = 0, top = rows, bottom = 0, n = 0;
+    const todo = [at];
+    cells[at] = 2;
+    while (todo.length) {
+      const i = todo.pop()!, x = i % cols, y = (i - x) / cols;
+      [left, right, top, bottom, n] = [Math.min(left, x), Math.max(right, x), Math.min(top, y), Math.max(bottom, y), n + 1];
+      for (const [k, ok] of [[i - 1, x > 0], [i + 1, x < cols - 1], [i - cols, y > 0], [i + cols, y < rows - 1]] as const) if (ok && cells[k] === 1) { cells[k] = 2; todo.push(k); }
+    }
+    const wide = right - left + 1, high = bottom - top + 1;
+    // A table top or the total: wide, not tall, and filled. A shadow, a picture or the desk behind the bill is not.
+    if (wide < cols * 0.12 || high > wide || high > rows * 0.15 || high < 2 || n < wide * high * 0.6) continue;
+    let [x0, x1, y0, y1] = [Math.max(0, (left - 1) * size), Math.min(w, (right + 2) * size), Math.max(0, (top - 1) * size), Math.min(h, (bottom + 2) * size)];
+    while (y0 < y1 && isDark(x0, y0, x1, y0 + 1) < 0.5) y0++;
+    while (y1 > y0 && isDark(x0, y1 - 1, x1, y1) < 0.5) y1--;
+    while (x0 < x1 && isDark(x0, y0, x0 + 1, y1) < 0.5) x0++;
+    while (x1 > x0 && isDark(x1 - 1, y0, x1, y1) < 0.5) x1--;
+    // The bar itself becomes white, or its edges would stay behind as a black frame.
+    const levels: number[] = [];
+    for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 3) levels.push(v[y * w + x]);
+    const bar = levels.sort((a, b) => a - b)[levels.length >> 1] ?? 0;
+    for (let y = Math.max(0, y0 - 2); y < Math.min(h, y1 + 2); y++) for (let x = Math.max(0, x0 - 2); x < Math.min(w, x1 + 2); x++) {
+      const edge = y < y0 || y >= y1 || x < x0 || x >= x1;
+      v[y * w + x] = edge ? 255 : 255 - (Math.max(0, v[y * w + x] - bar - 12) / Math.max(1, 243 - bar)) * 255;
+    }
+    found = true;
+  }
+  if (found) put();
+}
+
 /** Compare each dot with the paper around it, so shadows and faded print stop mattering. */
 function flatten(c: HTMLCanvasElement) {
   const { width: w, height: h } = c;
@@ -232,10 +280,12 @@ async function prepare(source: Blob | HTMLCanvasElement, look: Look): Promise<HT
   const cut = look === "paper" ? findPaper(whole) : { x: 0, y: 0, w: whole.width, h: whole.height };
   const paper = { x: cut.x / scale, y: cut.y / scale, w: cut.w / scale, h: cut.h / scale };
   const out = cut.w === whole.width && cut.h === whole.height ? whole : draw(scale, paper);
+  invertBars(out);
   flatten(out);
   if (tableLines(out, false) < 3) return out;
   // An invoice with a ruled table is a full page of small print, so its points and commas need more dots.
   const fine = draw(Math.min(4, Math.max(scale, 2200 / paper.w), 3200 / Math.max(paper.w, paper.h)), paper);
+  invertBars(fine);
   flatten(fine);
   tableLines(fine, true);
   return fine;
