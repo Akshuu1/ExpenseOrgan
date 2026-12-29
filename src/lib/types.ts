@@ -35,6 +35,7 @@ export type Transaction = {
   recurringId: string;
   refundOf: string;
   createdAt: string;
+  chosenAt?: number; // when the user picked the category by hand: see learned.ts
 };
 
 export type Item = {
@@ -50,6 +51,7 @@ export type Item = {
   discount: number;
   tax: number;
   total: number;
+  chosenAt?: number; // when the user picked the category by hand
   notOwned?: boolean; // the user does not want this one in Products
 };
 

@@ -55,7 +55,7 @@ export function guessMapping(head: string[]): Mapping {
 
 export type ImportRow = { line: number; error: string; tx: Transaction | null };
 
-export function buildRows(rows: string[][], map: Mapping, cats: Category[], currency: string, id: () => string): ImportRow[] {
+export function buildRows(rows: string[][], map: Mapping, cats: Category[], currency: string, id: () => string, taught: (shop: string) => string | undefined = () => undefined): ImportRow[] {
   return rows.map((r, i) => {
     const get = (t: Target) => (map[t] === undefined ? "" : (r[map[t]] ?? ""));
     const line = i + 2;
@@ -69,7 +69,7 @@ export function buildRows(rows: string[][], map: Mapping, cats: Category[], curr
     const title = get("title") || merchant || "Imported expense";
     const named = get("category").toLowerCase();
     const cat = named ? cats.find((c) => c.name.toLowerCase() === named) ?? cats.find((c) => c.name.toLowerCase().startsWith(named)) : undefined;
-    const guess = classifyBill(merchant, title).categoryId || classifyItem(title).categoryId;
+    const guess = taught(merchant || title) || classifyBill(merchant, title).categoryId || classifyItem(title).categoryId;
     const total = Math.abs(amount);
     return {
       line, error: "",

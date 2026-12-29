@@ -98,8 +98,8 @@ export function CategoryOptions({ any }: { any?: string }) {
     </>
   );
 }
-export function CategoryPick({ label = "Category", value, onChange, error, wrap, any = "Choose a category" }: { label?: string; value: string; onChange: (v: string) => void; error?: string; wrap?: string; any?: string }) {
-  return <Field label={label} error={error} className={wrap}>{(a) => <select className="control" value={value} onChange={(e) => onChange(e.target.value)} {...a}><CategoryOptions any={any} /></select>}</Field>;
+export function CategoryPick({ label = "Category", value, onChange, error, wrap, hint, any = "Choose a category" }: { label?: string; value: string; onChange: (v: string) => void; error?: string; wrap?: string; hint?: string; any?: string }) {
+  return <Field label={label} error={error} hint={hint} className={wrap}>{(a) => <select className="control" value={value} onChange={(e) => onChange(e.target.value)} {...a}><CategoryOptions any={any} /></select>}</Field>;
 }
 
 export function Check({ label, checked, onChange }: { label: ReactNode; checked: boolean; onChange: (v: boolean) => void }) {

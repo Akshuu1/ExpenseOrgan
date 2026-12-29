@@ -38,6 +38,9 @@ function build(): Index {
   return x;
 }
 
+/** Whether this very word is in one of the examples. */
+export const isKnownWord = (word: string) => (index ??= build()).seen.has(`=${words(word)[0] ?? ""}`);
+
 /** The likeliest category, how alike the closest example is (0 to 1), and which example that was. */
 export function nearest(name: string): { categoryId: string; alike: number; example: string } | null {
   const x = (index ??= build());

@@ -6,6 +6,7 @@ import { BillRow } from "@/components/lists";
 import { Button, Check, Notice, Page, Pick, say, useBusy } from "@/components/ui";
 import { duplicateIds } from "@/lib/duplicates";
 import { buildRows, guessMapping, readSheet, TARGETS, type Mapping, type Target } from "@/lib/import";
+import { taughtBill } from "@/lib/learned";
 import { allCategories, commit, newId, settingsOf, useDB } from "@/lib/store";
 
 export default function Import() {
@@ -19,7 +20,7 @@ export default function Import() {
 
   const result = useMemo(() => {
     if (!sheet || map.date === undefined || map.total === undefined) return null;
-    const rows = buildRows(sheet.rows.slice(1), map, allCategories(db), settingsOf(db).currency, newId);
+    const rows = buildRows(sheet.rows.slice(1), map, allCategories(db), settingsOf(db).currency, newId, (shop) => taughtBill(db, shop)?.categoryId);
     const good = rows.flatMap((r) => (r.tx ? [r.tx] : []));
     const dupes = duplicateIds(db, good);
     return { good, dupes, bad: rows.filter((r) => r.error) };

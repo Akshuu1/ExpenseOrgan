@@ -32,6 +32,7 @@ export const CATEGORIES: Category[] = TREE.trim()
     ];
   });
 
+export const allCategoryIds = new Set(CATEGORIES.map((c) => c.id));
 export const UNSORTED = "other/miscellaneous";
 
 export function categoryName(all: Category[], id: string): string {

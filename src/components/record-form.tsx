@@ -3,6 +3,7 @@ import { Paperclip, Plus, Split, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { taughtBill, taughtItem } from "@/lib/learned";
 import { classifyItem, isKept, isMonthly, UNSORTED } from "@/lib/categories";
 import { addDays, addMonths, daysBetween, lastTimes, nextOccurrence, pretty, today } from "@/lib/dates";
 import { findDuplicates, findOriginal, findRepaired, isMoneyIn as comesBack, waitingRefunds } from "@/lib/duplicates";
@@ -20,7 +21,7 @@ export const TYPES: [TxType, string][] = [["purchase", "Purchase"], ["expense", 
 export const KINDS: [ItemKind, string][] = [["product", "Product"], ["consumable", "Consumable"], ["food", "Food"], ["service", "Service"], ["fee", "Fee"], ["utility", "Utility charge"], ["other", "Other"]];
 
 type Track = "no" | "one" | "each";
-type Row = { id: string; description: string; kind: ItemKind; categoryId: string; qty: string; unit: string; unitPrice: string; discount: number; tax: number; total: string; track: Track; serial: string; warranty: string; check: boolean; tracked: boolean };
+type Row = { id: string; description: string; kind: ItemKind; categoryId: string; qty: string; unit: string; unitPrice: string; discount: number; tax: number; total: string; track: Track; serial: string; warranty: string; check: boolean; tracked: boolean; chosenAt?: number; remembered?: boolean };
 
 /** Every product goes to Products unless unticked. Several of one thing that lasts, like two fans, become separate records; three shirts stay one. */
 const trackFor = (kind: ItemKind, categoryId: string, qty: number, warranty = 0): Track =>
@@ -63,16 +64,25 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
     return new Map(names.map((n) => [n, suggestSpelling(n, topic)]));
   }, [extraction]);
   const [id] = useState(() => initial.id || newId());
-  const [t, setT] = useState(() => (initial.payments ? { ...initial, payMethod: "" } : initial));
+  // What the user picked by hand on earlier bills beats our own guess. It keeps the time it was picked, so a newer pick wins.
+  const [taught] = useState(() => (extraction ? taughtBill(db, initial.merchant) : undefined));
+  const [remembered, setRemembered] = useState(!!taught);
+  const [t, setT] = useState(() => ({ ...initial, ...(initial.payments && { payMethod: "" }), ...(taught && { categoryId: taught.categoryId, chosenAt: taught.chosenAt }) }));
+  const recall = (name: string, qty: number, warranty = 0): Partial<Row> | null => {
+    const was = taughtItem(db, name);
+    return was ? { categoryId: was.categoryId, kind: was.kind, chosenAt: was.chosenAt, remembered: true, track: was.notOwned ? "no" : trackFor(was.kind, was.categoryId, qty, warranty) } : null;
+  };
   // Several payments, or null for the simple case: one method, paid or not.
   const [pays, setPays] = useState<PayRow[] | null>(() => (initial.payments?.length || initial.payStatus === "partial" ? paymentsOf(initial).map(payRow) : null));
   const [amt, setAmt] = useState(() => ({ total: toInput(initial.total), discount: toInput(initial.discount), tax: toInput(initial.tax), charges: toInput(initial.charges), roundOff: toInput(initial.roundOff) }));
   const [rows, setRows] = useState<Row[]>(() => items.map((i) => rowFrom({
-    id: i.id, description: i.description, kind: i.kind, categoryId: i.categoryId, qty: String(i.qty), unit: i.unit, unitPrice: toInput(i.unitPrice), discount: i.discount, tax: i.tax, total: toInput(i.total),
+    id: i.id, description: i.description, kind: i.kind, categoryId: i.categoryId, qty: String(i.qty), unit: i.unit, unitPrice: toInput(i.unitPrice), discount: i.discount, tax: i.tax, total: toInput(i.total), chosenAt: i.chosenAt,
     tracked: db.products.some((p) => p.itemId === i.id),
   })).concat((extraction?.items ?? []).map((i) => rowFrom({
     description: i.description, kind: i.kind, categoryId: i.categoryId, qty: String(i.qty), unit: i.unit, unitPrice: toInput(i.unitPrice), tax: i.tax ?? 0, total: toInput(i.total), serial: i.serial, warranty: i.warrantyMonths ? String(i.warrantyMonths) : "", check: i.check, // Parts on a repair bill belong to the thing repaired.
     track: /repair|servic/.test(extraction!.categoryId) && !isKept(i.categoryId) ? "no" : trackFor(i.kind, i.categoryId, i.qty, i.warrantyMonths),
+    ...(taught && i.categoryId === UNSORTED && { categoryId: "" }), // we did not know it, so it goes with the bill
+    ...recall(i.description, i.qty, i.warrantyMonths),
   }))));
   const [files, setFiles] = useState<File[]>([]);
   const { hash, replaces } = db.docs.find((d) => d.id === docId) ?? {};
@@ -94,9 +104,19 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
 
   /** File a new or corrected name, but never over a category that is already there. */
   const filed = (r: Row, name: string): Partial<Row> => {
-    if (!name.trim() || (r.categoryId && r.categoryId !== UNSORTED)) return {};
+    if (!name.trim() || r.chosenAt) return {};
+    const known = recall(name, Number(r.qty));
+    if (known && (!r.categoryId || r.categoryId === UNSORTED || r.categoryId === t.categoryId)) return known;
+    if ((r.categoryId && r.categoryId !== UNSORTED)) return {};
     const g = classifyItem(name, t.categoryId === UNSORTED ? "" : t.categoryId);
     return { categoryId: g.categoryId, kind: g.kind, track: trackFor(g.kind, g.categoryId, Number(r.qty)) };
+  };
+  /** A shop's name typed or corrected here may be one the user has filed before. */
+  const fromShop = (merchant: string) => {
+    const known = isNew && !t.chosenAt && !t.recurringId ? taughtBill(db, merchant) : undefined;
+    if (!known) return;
+    up({ categoryId: known.categoryId, chosenAt: known.chosenAt });
+    setRemembered(true);
   };
   const setRow = (rid: string, p: Partial<Row>) => setRows((rs) => rs.map((r) => {
     if (r.id !== rid) return r;
@@ -201,7 +221,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
     });
     rows.forEach((r, n) => {
       const qty = Number(r.qty);
-      const item: Item = { id: r.id, transactionId: id, line: n + 1, description: r.description.trim(), kind: r.kind, categoryId: r.categoryId || tx.categoryId, qty, unit: r.unit, unitPrice: r.unitPrice ? paise(r.unitPrice) : Math.round(paise(r.total) / qty), discount: r.discount, tax: r.tax, total: paise(r.total) };
+      const item: Item = { id: r.id, transactionId: id, line: n + 1, description: r.description.trim(), kind: r.kind, categoryId: r.categoryId || tx.categoryId, qty, unit: r.unit, unitPrice: r.unitPrice ? paise(r.unitPrice) : Math.round(paise(r.total) / qty), discount: r.discount, tax: r.tax, total: paise(r.total), ...(r.categoryId && r.chosenAt && { chosenAt: r.chosenAt }) };
       const before = items.find((i) => i.id === r.id);
       const leftOut = keepProducts || (r.track === "no" && (before ? !!before.notOwned : r.kind === "product" && !r.tracked));
       ops.push({ table: "items", put: leftOut ? { ...item, notOwned: true } : item });
@@ -294,8 +314,8 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
           <Text label="Date" type="date" value={t.date} onChange={(date) => up({ date })} error={show(errors.date)} hint={t.date > addDays(today(), 1) ? "This date is in the future. Please check it." : extraction?.engine === "ocr" && c?.date === "guess" ? "Read from a photo. Please compare it with the bill." : !t.date && extraction?.dayMonth ? "Only the day and month could be read." : sure(c?.date)} />
           {!t.date && extraction?.dayMonth && <DidYouMean ask="Which year?" names={lastTimes(extraction.dayMonth).map((d) => pretty(d, ""))} onPick={(shown) => up({ date: lastTimes(extraction.dayMonth!).find((d) => pretty(d, "") === shown)! })} />}
         </div>
-        <CategoryPick value={t.categoryId} onChange={(categoryId) => up({ categoryId })} />
-        <Field label="Merchant or provider" hint={sure(c?.merchant)}>{(a) => <><input className="control" list="merchants" value={t.merchant} onChange={(e) => up({ merchant: e.target.value })} {...a} /><datalist id="merchants">{merchants.map((m) => <option key={m} value={m} />)}</datalist><DidYouMean names={spelling.get(t.merchant)} onPick={(merchant) => up({ merchant, ...(t.title === t.merchant && { title: merchant }) })} /></>}</Field>
+        <CategoryPick value={t.categoryId} hint={remembered ? "Filed the way you did last time." : undefined} onChange={(categoryId) => { setRemembered(false); up({ categoryId, chosenAt: categoryId ? Date.now() : undefined }); }} />
+        <Field label="Merchant or provider" hint={sure(c?.merchant)}>{(a) => <><input className="control" list="merchants" value={t.merchant} onChange={(e) => up({ merchant: e.target.value })} onBlur={() => fromShop(t.merchant)} {...a} /><datalist id="merchants">{merchants.map((m) => <option key={m} value={m} />)}</datalist><DidYouMean names={spelling.get(t.merchant)} onPick={(merchant) => { up({ merchant, ...(t.title === t.merchant && { title: merchant }) }); fromShop(merchant); }} /></>}</Field>
         {(!pays || isMoneyIn) && <Pick label="Payment method" value={t.payMethod} onChange={(payMethod) => up({ payMethod })} options={[["", "Not recorded"], ...[...new Set([...METHODS, t.payMethod].filter(Boolean))].map((m) => [m, m] as const)]} />}
         {!isMoneyIn && !pays && <Pick label="Payment status" value={t.payStatus} onChange={(v) => (v === "partial" ? setPays([payRow({ method: t.payMethod, date: t.date })]) : up({ payStatus: v as Transaction["payStatus"] }))} options={[["paid", "Paid"], ["unpaid", "Not paid yet"], ["partial", "Partly paid"]]} />}
         {!isMoneyIn && !pays && t.payStatus === "paid" && <div className="sm:col-span-2"><Button look="text" onClick={() => setPays([payRow({ method: t.payMethod, date: t.date }), payRow({ date: t.date })])}><Split size={18} aria-hidden />Split into several payments</Button></div>}
@@ -344,7 +364,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
                   <Amount currency={t.currency} wrap="col-span-2" label="Each" value={r.unitPrice} onChange={(unitPrice) => setRow(r.id, { unitPrice })} />
                   <Amount currency={t.currency} wrap="col-span-2" label="Total" value={r.total} onChange={(x) => setRow(r.id, { total: x })} />
                   <Pick wrap="col-span-3" label="Type" value={r.kind} onChange={(k) => setRow(r.id, { kind: k as ItemKind, track: trackFor(k as ItemKind, r.categoryId, Number(r.qty)) })} options={KINDS} />
-                  <CategoryPick wrap="col-span-3" value={r.categoryId} onChange={(categoryId) => setRow(r.id, { categoryId })} any="Same as bill" />
+                  <CategoryPick wrap="col-span-3" value={r.categoryId} hint={r.remembered ? "As you filed it last time." : undefined} onChange={(categoryId) => setRow(r.id, { categoryId, remembered: false, chosenAt: categoryId ? Date.now() : undefined })} any="Same as bill" />
                 </div>
                 {r.tax > 0 && <p className="mt-2 text-soft">The total includes {money_(r.tax)} tax.</p>}
                 {r.check && <p className="mt-2 font-semibold">Quantity × price does not equal this total. Please check it.</p>}
