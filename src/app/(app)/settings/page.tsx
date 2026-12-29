@@ -55,7 +55,7 @@ export default function SettingsPage() {
 
   return (
     <Page narrow title="Settings">
-      <Section title="You">
+      <Section card title="You">
         <form className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_auto]" onSubmit={(e) => { e.preventDefault(); void put({ name: name.trim() }); }}>
           <Text label="Name" value={name} onChange={setName} />
           <Pick label="Main currency" value={me.currency} onChange={changeCurrency} options={CURRENCY_CHOICES} />
@@ -64,7 +64,7 @@ export default function SettingsPage() {
         <p className="mt-2 text-sm text-soft">Records keep the currency they were made in. Totals only count your main currency.</p>
       </Section>
 
-      <Section title="Backup">
+      <Section card title="Backup">
         <p className="mb-4 max-w-[62ch]">Your records and bills live only in this browser. Clearing its data deletes them, so keep a backup file somewhere safe. It is not encrypted, so treat it like the bills themselves.</p>
         <div className="flex flex-wrap gap-2">
           <Button look="main" disabled={busy} onClick={() => run(async () => { await download(await makeBackup(db), `ownly-backup-${today()}.json`); })}><Download size={18} aria-hidden />Download backup</Button>
@@ -76,7 +76,7 @@ export default function SettingsPage() {
         {error && <div className="mt-4"><Notice tone="red">{error}</Notice></div>}
       </Section>
 
-      <Section title="Your categories">
+      <Section card title="Your categories">
         <form className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_auto]" onSubmit={(e) => { e.preventDefault(); void addCat(); }}>
           <Text label="New category" value={cat.name} onChange={(n) => setCat({ ...cat, name: n })} placeholder="Pet food" />
           <Pick label="Inside" value={cat.parentId} onChange={(parentId) => setCat({ ...cat, parentId })} options={[["", "A group of its own"], ...cats.filter((c) => !c.parentId).map((c) => [c.id, c.name] as const)]} />
@@ -87,7 +87,7 @@ export default function SettingsPage() {
 
       <Learning />
 
-      <Section title="Stored bills">
+      <Section card title="Stored bills">
         {!db.docs.length ? <p className="text-soft">No files yet.</p> : <>
           <p className="text-soft">{db.docs.length} files, {size(db.docs.reduce((a, d) => a + d.size, 0))}. Deleting one here keeps the record it belongs to.</p>
           <ul className="rows mt-2 max-h-96 overflow-auto">{[...db.docs].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)).map((d) => {
@@ -98,11 +98,11 @@ export default function SettingsPage() {
         </>}
       </Section>
 
-      <Section title="Sample records">
+      <Section card title="Sample records">
         {demo.length ? <Button disabled={busy} onClick={() => run(async () => say("Sample records removed", await commit(demo)))}>Remove sample records</Button> : <Button disabled={busy} onClick={() => run(async () => say("Sample records added", await commit(sampleData())))}>Add sample records</Button>}
       </Section>
 
-      <Section title="Delete everything">
+      <Section card title="Delete everything">
         <p className="mb-4">Removes every record, product and original bill from this browser.</p>
         <Button onClick={() => setErase(true)}><Trash2 size={18} aria-hidden />Delete all my data</Button>
         <p className="mt-6"><Link className="link" href="/privacy">What is kept, and where</Link></p>

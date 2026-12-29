@@ -101,7 +101,7 @@ export default function ViewTransaction() {
           <dl className="rows mt-6">{facts.map(([l, v]) => <div key={l} className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-3 py-2.5"><dt className="text-soft">{l}</dt><dd className="break-words">{v}</dd></div>)}</dl>
         </div>
         <Section className="!mt-0" title={docs.length > 1 ? "Originals" : "Original"}>
-          {docs.length ? <div className="space-y-5">{docs.map((d) => <DocView key={d.id} doc={d} />)}</div> : <div className="rounded-xl bg-wash p-6"><p className="text-soft">No bill is attached.</p><LinkButton className="mt-3" href={`/transactions/edit?id=${t.id}`}>Attach one</LinkButton></div>}
+          {docs.length ? <div className="space-y-5">{docs.map((d) => <DocView key={d.id} doc={d} />)}</div> : <div className="panel p-6"><p className="text-soft">No bill is attached.</p><LinkButton className="mt-3" href={`/transactions/edit?id=${t.id}`}>Attach one</LinkButton></div>}
         </Section>
       </div>
     </Page>

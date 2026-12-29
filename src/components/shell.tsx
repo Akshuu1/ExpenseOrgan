@@ -1,5 +1,5 @@
 "use client";
-import { ChartColumn, House, Plus, Receipt, RefreshCw, Refrigerator, Settings } from "lucide-react";
+import { CalendarClock, ChartColumn, House, LockKeyhole, Plus, Receipt, Refrigerator, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
@@ -11,7 +11,7 @@ const NAV = [
   ["/home", "Home", House],
   ["/transactions", "Bills", Receipt],
   ["/products", "Products", Refrigerator],
-  ["/recurring", "Recurring", RefreshCw],
+  ["/recurring", "Recurring", CalendarClock],
   ["/reports", "Reports", ChartColumn],
   ["/settings", "Settings", Settings],
 ] as const;
@@ -51,26 +51,29 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [path]);
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
+    <div className="min-h-dvh bg-canvas [--logo-line:var(--paper)] lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-paper focus:px-4 focus:py-3">Skip to content</a>
 
-      <aside className="on-field sticky top-0 hidden h-dvh flex-col bg-field p-4 text-on-field lg:flex">
-        <Link href="/home" className="mt-2 mb-7 rounded-lg px-3 py-2"><Logo /></Link>
-        <Link href="/add" className="btn mb-5 bg-yellow text-on-yellow hover:bg-on-field hover:text-field"><Plus size={20} aria-hidden />Add record</Link>
+      <aside className="sticky top-0 hidden h-dvh flex-col overflow-y-auto border-r border-line bg-paper p-4 lg:flex">
+        <Link href="/home" className="mt-2 mb-6 rounded-lg px-3 py-2 text-blue"><Logo /></Link>
+        <Link href="/add" className="btn btn-main mb-5 min-h-12"><Plus size={20} aria-hidden />Add record</Link>
         <nav aria-label="Main" className="flex flex-col gap-1">
           {NAV.map(([href, label, Icon]) => (
-            <Link key={href} href={href} aria-current={on(href) ? "page" : undefined} className={cx("flex min-h-11 items-center gap-3 rounded-lg px-3 font-semibold transition-colors", on(href) ? "bg-paper text-ink" : "hover:bg-[rgb(255_255_255/0.14)]")}>
+            <Link key={href} href={href} aria-current={on(href) ? "page" : undefined} className={cx("flex min-h-11 items-center gap-3 rounded-xl px-3 font-semibold transition-colors", on(href) ? "bg-sky text-on-sky" : "text-soft hover:bg-wash hover:text-ink")}>
               <Icon size={20} aria-hidden />{label}
             </Link>
           ))}
         </nav>
-        <p className="mt-auto px-3 text-sm text-field-soft">Stored only in this browser. Make a backup from Settings.</p>
+        <p className="mt-auto flex gap-2.5 px-3 pt-6 pb-2 text-sm text-soft"><LockKeyhole size={17} className="mt-0.5 shrink-0" aria-hidden /><span>Stored only in this browser. <Link className="link" href="/settings">Make a backup</Link></span></p>
       </aside>
 
       <div className="min-w-0 pb-24 lg:pb-0">
-        <header className="on-field flex items-center justify-between bg-field px-4 py-2 text-on-field lg:hidden">
-          <Link href="/home" className="flex min-h-11 items-center rounded-lg"><Logo className="text-xl" /></Link>
-          <Link href="/settings" aria-label="Settings" className="grid size-11 place-items-center rounded-lg"><Settings size={22} aria-hidden /></Link>
+        <header className="flex items-center justify-between px-4 pt-3 lg:hidden">
+          <Link href="/home" className="flex min-h-11 items-center rounded-lg text-blue"><Logo className="text-xl" /></Link>
+          <div className="-mr-2 flex">
+          <Link href="/recurring" aria-label="Recurring bills" className="grid size-11 place-items-center rounded-full text-soft hover:bg-wash hover:text-ink"><CalendarClock size={22} aria-hidden /></Link>
+          <Link href="/settings" aria-label="Settings" className="grid size-11 place-items-center rounded-full text-soft hover:bg-wash hover:text-ink"><Settings size={22} aria-hidden /></Link>
+          </div>
         </header>
         <main id="main" tabIndex={-1} className="outline-none">
           {db.error && <div className="p-4"><Notice tone="red">{db.error}</Notice></div>}
@@ -80,7 +83,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] lg:hidden">
         {[NAV[0], NAV[1], null, NAV[2], NAV[4]].map((n) => {
-          if (!n) return <Link key="add" href="/add" aria-label="Add record" className="m-auto grid size-13 place-items-center rounded-full bg-blue text-on-blue"><Plus size={26} aria-hidden /></Link>;
+          if (!n) return <Link key="add" href="/add" aria-label="Add record" className="m-auto grid size-13 place-items-center rounded-2xl bg-blue text-on-blue shadow-[0_8px_18px_-8px_var(--blue)] transition-transform active:scale-95"><Plus size={26} aria-hidden /></Link>;
           const [href, label, Icon] = n;
           return (
             <Link key={href} href={href} aria-current={on(href) ? "page" : undefined} className={cx("flex min-h-16 flex-col items-center justify-center gap-0.5 text-sm font-semibold", on(href) ? "text-blue" : "text-soft")}>
@@ -96,9 +99,9 @@ export function Shell({ children }: { children: ReactNode }) {
 
 function Loading() {
   return (
-    <div className="mx-auto max-w-6xl px-4 py-9 sm:px-8" aria-label="Loading" role="status">
-      <div className="h-9 w-52 animate-pulse rounded-lg bg-wash" />
-      <div className="mt-7 h-56 animate-pulse rounded-2xl bg-wash" />
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-8" aria-label="Loading" role="status">
+      <div className="h-9 w-52 animate-pulse rounded-lg bg-line" />
+      <div className="mt-7 h-56 animate-pulse rounded-3xl bg-line" />
     </div>
   );
 }

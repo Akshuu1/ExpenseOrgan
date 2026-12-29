@@ -52,15 +52,15 @@ export default function Products() {
         {view === "all" && <>
           {db.products.length > 6 && <input type="search" className="control mb-5 max-w-md" aria-label="Search products" placeholder="Name, brand or serial number" value={q} onChange={(e) => setQ(e.target.value)} />}
           {!shown.length && <p className="text-soft">No product matches “{q}”.</p>}
-          <ul className="grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
             {shown.map((p) => {
               const s = best(p.id);
               return (
                 <li key={p.id}>
-                  <Link href={`/products/view?id=${p.id}`} className="group block rounded-2xl">
-                    <ProductPhoto product={p} className="aspect-[4/3] rounded-2xl" />
-                    <span className="mt-3 flex items-start justify-between gap-3"><b className="min-w-0 text-lg leading-snug break-words group-hover:underline">{p.name}</b>{p.status !== "owned" ? <Tag>{p.status === "sold" ? "Sold" : "Disposed"}</Tag> : s && <Tag tone={WARRANTY_TAG[s][0]}>{WARRANTY_TAG[s][1]}</Tag>}</span>
-                    <span className="block text-soft">{[`${p.brand} ${p.model}`.trim(), p.purchaseDate && `bought ${pretty(p.purchaseDate)}`, p.price > 0 && money(p.price, currencyOf(db, p))].filter(Boolean).join(", ")}</span>
+                  <Link href={`/products/view?id=${p.id}`} className="group panel flex h-full flex-col p-2 transition-colors hover:border-edge">
+                    <ProductPhoto product={p} className="aspect-[4/3] rounded-xl" />
+                    <span className="mx-2 mt-3 flex flex-col-reverse items-start justify-between gap-1.5 sm:flex-row sm:gap-3"><b className="min-w-0 leading-snug sm:text-lg break-words group-hover:underline">{p.name}</b>{p.status !== "owned" ? <Tag>{p.status === "sold" ? "Sold" : "Disposed"}</Tag> : s && <Tag tone={WARRANTY_TAG[s][0]}>{WARRANTY_TAG[s][1]}</Tag>}</span>
+                    <span className="mx-2 mt-0.5 mb-2 block text-[0.9375rem] text-soft">{[`${p.brand} ${p.model}`.trim(), p.purchaseDate && `bought ${pretty(p.purchaseDate)}`, p.price > 0 && money(p.price, currencyOf(db, p))].filter(Boolean).join(", ")}</span>
                   </Link>
                 </li>
               );

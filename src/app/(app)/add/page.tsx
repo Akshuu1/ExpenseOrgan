@@ -30,10 +30,10 @@ export default function Add() {
 }
 
 const OTHER = [
-  ["/add?type=expense", "Expense", "Rent, fuel, dinner. No bill needed.", PenLine, "bg-yellow text-on-yellow"],
-  ["/add?type=purchase", "Purchase", "Type in what you bought.", ShoppingBag, "bg-pink text-on-pink"],
+  ["/add?type=expense", "Expense", "Rent, fuel, dinner. No bill needed.", PenLine, "bg-sun text-on-sun"],
+  ["/add?type=purchase", "Purchase", "Type in what you bought.", ShoppingBag, "bg-rose text-on-rose"],
   ["/products/edit", "Product", "Something you own, with its warranty.", Refrigerator, "bg-sky text-on-sky"],
-  ["/import", "Spreadsheet", "Bring in a CSV or Excel file.", FileSpreadsheet, "bg-ink text-paper"],
+  ["/import", "Spreadsheet", "Bring in a CSV or Excel file.", FileSpreadsheet, "bg-mint text-on-mint"],
 ] as const;
 
 /** The bill being read, with a scan line passing over it. */
@@ -110,7 +110,7 @@ function Choose() {
         onDragOver={(e) => { e.preventDefault(); setOver(true); }}
         onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); void take([...e.dataTransfer.files]); }}
-        className={cx("on-field rounded-2xl bg-field px-6 py-9 text-on-field transition-shadow sm:px-10 sm:py-12", over && "ring-4 ring-yellow ring-offset-4 ring-offset-paper")}
+        className={cx("on-field rounded-3xl bg-field bg-linear-to-br from-[#2b3fe6] to-[#1b29b0] px-6 py-9 text-on-field shadow-[0_24px_40px_-28px_#2336d9] transition-shadow sm:px-10 sm:py-12 dark:from-[#2a39c8] dark:to-[#161f78]", over && "ring-4 ring-yellow ring-offset-4 ring-offset-paper")}
       >
         {job ? (
           <div className="flex items-center gap-6 sm:gap-10">
@@ -142,7 +142,7 @@ function Choose() {
       </div>
       {problems.length > 0 && <div className="mt-4"><Notice tone="red"><ul>{problems.map((p) => <li key={p}>{p}</li>)}</ul></Notice></div>}
 
-      <h2 className="mt-9 mb-1 text-xl">Or add it yourself</h2>
+      <h2 className="mt-9 mb-3 text-xl">Or add it yourself</h2>
       <ul className="rows">
         {OTHER.map(([href, title, note, Icon, look]) => (
           <li key={href}><Link href={href} className="group flex min-h-20 items-center gap-4 rounded-lg px-2 py-2 transition-colors hover:bg-wash"><span className={cx("grid size-13 shrink-0 place-items-center rounded-xl transition-transform group-hover:-rotate-6", look)}><Icon size={24} aria-hidden /></span><span><b className="block">{title}</b><span className="text-soft">{note}</span></span></Link></li>

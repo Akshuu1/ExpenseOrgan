@@ -44,18 +44,18 @@ export default function RecurringPage() {
                     <p className="text-soft"><span className="num font-semibold text-ink">{money(r.amount, r.currency ?? currency)}</span> {r.frequency === "custom" ? `every ${r.customDays} days` : FREQ.find(([f]) => f === r.frequency)![1].toLowerCase()}{r.active && `, next ${pretty(r.nextDue)} (${relative(r.nextDue)})`}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {r.active && <LinkButton look="main" href={`/add?recurring=${r.id}`}>Record payment</LinkButton>}
+                    {r.active && <LinkButton look="soft" href={`/add?recurring=${r.id}`}>Record payment</LinkButton>}
                     {r.active && <Button disabled={busy} onClick={() => run(async () => say(`Skipped ${pretty(r.nextDue)}`, await commit([{ table: "recurring", put: { ...r, nextDue: nextOccurrence(r.start, r.frequency, r.customDays, r.nextDue) } }])))}>Skip</Button>}
                     <Button aria-label={`Edit ${r.title}`} onClick={() => setEdit(r)}><Pencil size={18} aria-hidden /></Button>
                   </div>
                 </div>
-                {past.length > 0 && <details><summary className="flex min-h-11 items-center text-blue">{past.length} past {past.length === 1 ? "payment" : "payments"}</summary><ul>{past.map((t) => <li key={t.id}><Link href={`/transactions/view?id=${t.id}`} className="flex min-h-11 max-w-md items-center justify-between hover:underline"><span>{pretty(t.date)}{t.payStatus !== "paid" && " (not paid yet)"}</span><span className="num">{money(t.total, t.currency)}</span></Link></li>)}</ul></details>}
+                {past.length > 0 && <details><summary className="flex min-h-11 items-center text-soft hover:text-ink sm:pl-[4.5rem]">{past.length} past {past.length === 1 ? "payment" : "payments"}</summary><ul className="sm:pl-[4.5rem]">{past.map((t) => <li key={t.id}><Link href={`/transactions/view?id=${t.id}`} className="flex min-h-11 max-w-md items-center justify-between hover:underline"><span>{pretty(t.date)}{t.payStatus !== "paid" && " (not paid yet)"}</span><span className="num">{money(t.total, t.currency)}</span></Link></li>)}</ul></details>}
               </li>
             );
           })}
         </ul>
       </>}
-      {reminders.length > 0 && <Section title="Everything coming up"><div className="rows -mx-2">{reminders.slice(0, 30).map((r) => <ReminderRow key={r.id} r={r} currency={currency} />)}</div><p className="mt-3 max-w-[65ch] text-soft">Reminders show inside the app. To get an alert when it is closed, use “Add to calendar” and your phone will notify you.</p></Section>}
+      {reminders.length > 0 && <Section title="Everything coming up"><div className="rows">{reminders.slice(0, 30).map((r) => <ReminderRow key={r.id} r={r} currency={currency} />)}</div><p className="mt-3 max-w-[65ch] text-soft">Reminders show inside the app. To get an alert when it is closed, use “Add to calendar” and your phone will notify you.</p></Section>}
       {edit && <Editor r={edit === "new" ? null : edit} onClose={() => setEdit(null)} />}
     </Page>
   );

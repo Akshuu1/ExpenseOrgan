@@ -53,8 +53,8 @@ export default function Import() {
         {!result ? <p className="mt-6 font-semibold">Pick the date and amount columns to see a preview.</p> : <>
           <h2 className="mt-8 text-xl">{chosen.length} ready to import</h2>
           {result.dupes.size > 0 && <Check label={`Skip ${result.dupes.size} that look like records you already have`} checked={skip} onChange={setSkip} />}
-          {result.bad.length > 0 && <details className="mt-2 rounded-xl bg-yellow px-4 py-1 text-on-yellow"><summary className="flex min-h-11 items-center font-semibold">{result.bad.length} rows will be left out</summary><ul className="max-h-60 overflow-auto pb-3">{result.bad.map((r) => <li key={r.line}>Row {r.line}: {r.error}</li>)}</ul></details>}
-          <div className="rows pointer-events-none -mx-2 mt-3" inert>{chosen.slice(0, 5).map((t) => <BillRow key={t.id} t={t} />)}</div>
+          {result.bad.length > 0 && <details className="mt-2 rounded-xl bg-sun px-4 py-1 text-on-sun"><summary className="flex min-h-11 items-center font-semibold">{result.bad.length} rows will be left out</summary><ul className="max-h-60 overflow-auto pb-3">{result.bad.map((r) => <li key={r.line}>Row {r.line}: {r.error}</li>)}</ul></details>}
+          <div className="rows pointer-events-none mt-3" inert>{chosen.slice(0, 5).map((t) => <BillRow key={t.id} t={t} />)}</div>
           {chosen.length > 5 && <p className="mt-2 text-soft">and {chosen.length - 5} more</p>}
           <Button look="main" className="mt-6" disabled={busy || !chosen.length} onClick={() => run(async () => { const undo = await commit(chosen.map((put) => ({ table: "transactions", put }))); router.push("/transactions"); say(`${chosen.length} records imported`, undo); })}>Import {chosen.length} records</Button>
         </>}

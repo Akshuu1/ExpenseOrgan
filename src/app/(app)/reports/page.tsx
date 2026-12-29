@@ -42,29 +42,31 @@ export default function Reports() {
       <Tabs label="Period" value={preset} onChange={(p) => { setPreset(p); setBucket(""); }} options={Object.entries(PRESETS) as [Preset, string][]} />
       <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">
         {preset === "custom" && <><Text label="From" type="date" value={custom.from} max={custom.to} onChange={(from) => from && setCustom({ from, to: custom.to < from ? from : custom.to })} /><Text label="To" type="date" value={custom.to} min={custom.from} onChange={(to) => to && setCustom({ from: custom.from > to ? to : custom.from, to })} /></>}
-        <CategoryPick any="All categories" wrap="col-span-2" value={cat} onChange={setCat} />
+        <CategoryPick any="All categories" wrap="col-span-2 md:col-span-1" value={cat} onChange={setCat} />
       </div>
 
       {!rows.length ? <div className="mt-8"><Empty title="No records in this period">Pick a wider period, or another category.</Empty></div> : <>
-        <p className="num mt-9 text-[2.5rem] leading-none font-extrabold tracking-tight [font-stretch:115%]"><Roll value={spent(rows)} format={(n) => m(Math.round(n))} /></p>
+        <div className="panel mt-6 p-5 sm:p-7">
+        <p className="num text-[2.5rem] leading-none font-extrabold tracking-tight [font-stretch:115%]"><Roll value={spent(rows)} format={(n) => m(Math.round(n))} /></p>
         <p className="mt-2 text-soft">{preset === "all" ? "All records" : `${pretty(range.from)} to ${pretty(range.to)}`}, {rows.length} records{back > 0 && `, after ${m(back)} in refunds and credits`}{data.other > 0 && `. ${data.other} in other currencies not counted`}.</p>
 
-        <Section className="!mt-7" title="Over time" action={<Tabs label="Group by" value={by} onChange={setBucket} options={([["day", "Day"], ["week", "Week"], ["month", "Month"], ["year", "Year"]] as [Bucket, string][]).filter(([v]) => v !== "day" || span <= 95)} />}>
+        <Section className="!mt-7" title="Over time" action={<Tabs small label="Group by" value={by} onChange={setBucket} options={([["day", "Day"], ["week", "Week"], ["month", "Month"], ["year", "Year"]] as [Bucket, string][]).filter(([v]) => v !== "day" || span <= 95)} />}>
           <TrendBars points={points} currency={currency} />
           <details className="mt-2"><summary className="flex min-h-11 items-center font-semibold text-blue">Show as a table</summary>
             <div className="max-h-80 overflow-auto"><table className="num w-full max-w-md"><thead><tr className="text-left"><th className="py-1.5">Period</th><th className="text-right">Spent</th></tr></thead><tbody>{points.map((p) => <tr key={p.key} className="border-t border-line"><td className="py-1.5">{p.long}</td><td className="text-right">{m(p.amount)}</td></tr>)}</tbody></table></div>
           </details>
         </Section>
-        <div className="mt-10 grid gap-x-12 gap-y-10 md:grid-cols-2">
-          <Section title="By category"><RankBars badges slices={data.cats} currency={currency} /></Section>
-          <Section className="!mt-0" title="By merchant"><RankBars slices={data.merchants} currency={currency} /></Section>
-          <Section className="!mt-0" title="By payment method"><RankBars slices={data.methods} currency={currency} /></Section>
-          <Section className="!mt-0" title="Purchases and upkeep">
+        </div>
+        <div className="mt-5 grid grid-cols-[minmax(0,1fr)] items-start gap-5 md:grid-cols-2">
+          <Section card title="By category"><RankBars badges slices={data.cats} currency={currency} /></Section>
+          <Section card className="!mt-0" title="By merchant"><RankBars slices={data.merchants} currency={currency} /></Section>
+          <Section card className="!mt-0" title="By payment method"><RankBars slices={data.methods} currency={currency} /></Section>
+          <Section card className="!mt-0" title="Purchases and upkeep">
             <dl className="rows num">{([["Purchases", spent(data.purchases)], ["Repairs", data.care.repairs], ["Servicing", data.care.maintenance], ["Recurring bills", spent(rows.filter((t) => t.recurringId))]] as const).map(([l, v]) => <div key={l} className="flex justify-between py-2.5"><dt>{l}</dt><dd className="font-semibold">{m(v)}</dd></div>)}</dl>
             <p className="mt-2 text-sm text-soft">These overlap with the categories, so they are not added together.</p>
           </Section>
         </div>
-        <div className="mt-10"><ExportButtons rows={rows} range={range} title="Spending report" /></div>
+        <div className="mt-8"><ExportButtons rows={rows} range={range} title="Spending report" /></div>
       </>}
     </Page>
   );

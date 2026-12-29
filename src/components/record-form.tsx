@@ -317,7 +317,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
         </Notice>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="panel grid gap-4 p-4 sm:grid-cols-2 sm:p-6">
         <Text label="Title" value={t.title} onChange={(title) => up({ title })} error={show(errors.title)} placeholder="Groceries, dinner, rent" wrap="sm:col-span-2" />
         <Amount currency={t.currency} label="Amount" value={amt.total} onChange={(total) => setAmt({ ...amt, total })} error={show(errors.total)} hint={sure(c?.total) ?? (rows.length && !amt.total ? `The items add up to ${money_(suggested)}` : undefined)} />
         <Pick label="Type" value={t.type} onChange={(v) => up({ type: v as TxType })} options={TYPES} hint={isMoneyIn ? "Taken off your spending." : undefined} />
@@ -365,7 +365,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
           {rows.map((r, n) => {
             const count = Number(r.qty);
             return (
-              <li key={r.id} className={cx("rounded-xl border p-3 sm:p-4", r.check ? "border-2 border-ink" : "border-line")}>
+              <li key={r.id} className={cx("panel p-4 sm:p-5", r.check && "border-2 !border-ink")}>
                 <div className="flex items-end gap-2">
                   <Text label={`Item ${n + 1}`} wrap="flex-1" value={r.description} onChange={(description) => setRow(r.id, { description })} onBlur={() => setRow(r.id, filed(r, r.description))} />
                   <Button look="text" aria-label={`Remove item ${n + 1}`} onClick={() => setRows(rows.filter((x) => x.id !== r.id))}><Trash2 size={20} aria-hidden /></Button>
@@ -400,16 +400,16 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
         </ul>
         {show(errors.rows) && <p className="mt-2 font-semibold text-red">{errors.rows}</p>}
         {rows.length > 0 && amt.total && !Number.isNaN(total) && !agrees && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-wash px-4 py-2">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-sun px-4 py-2 text-on-sun">
             <span>With tax and discount, the items come to <b className="num">{money_(suggested)}</b>, not {money_(total)}.</span>
             <Button look="text" onClick={() => setAmt({ ...amt, total: toInput(suggested) })}>Use {money_(suggested)}</Button>
           </div>
         )}
       </fieldset>
 
-      <details open={more} onToggle={(e) => setMore(e.currentTarget.open)}>
+      <details className="panel px-4 py-1.5 sm:px-6" open={more} onToggle={(e) => setMore(e.currentTarget.open)}>
         <summary className="flex min-h-11 items-center font-semibold text-blue">More details</summary>
-        <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <div className="mt-2 grid grid-cols-2 gap-4 sm:grid-cols-4">
           <Amount currency={t.currency} label="Tax" value={amt.tax} onChange={(x) => setAmt({ ...amt, tax: x })} error={show(errors.extras)} />
           <Amount currency={t.currency} label="Discount" value={amt.discount} onChange={(x) => setAmt({ ...amt, discount: x })} />
           <Amount currency={t.currency} label="Other charges" value={amt.charges} onChange={(x) => setAmt({ ...amt, charges: x })} />
@@ -422,7 +422,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
           <Text label="Billing period" value={t.period} onChange={(period) => up({ period })} placeholder="1 Nov to 30 Nov" />
           {db.recurring.length > 0 && !isMoneyIn && <Pick label="Part of a recurring bill" value={t.recurringId} onChange={(recurringId) => up({ recurringId })} options={[["", "No"], ...db.recurring.map((r) => [r.id, r.title] as const)]} />}
           {db.products.length > 0 && !isMoneyIn && <Pick label="Repair of a product I own" value={repairOf} onChange={setRepairOf} options={[["", "No"], ...db.products.map((p) => [p.id, p.name] as const)]} hint="Adds it to the product's history. The cost is counted once." />}
-          <Area label="Notes" wrap="sm:col-span-2" value={t.notes} onChange={(notes) => up({ notes })} />
+          <Area label="Notes" wrap="pb-4 sm:col-span-2" value={t.notes} onChange={(notes) => up({ notes })} />
         </div>
       </details>
 
@@ -431,7 +431,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
         {attached.length > 0 && <p className="mt-1 text-sm text-soft">Already attached: {attached.map((a) => a.doc.name).join(", ")}</p>}
       </div>
 
-      <div className="sticky bottom-16 z-10 -mx-4 flex items-center justify-between gap-3 border-t border-line bg-paper px-4 py-3 sm:mx-0 sm:px-0 lg:bottom-0">
+      <div className="sticky bottom-16 z-10 -mx-4 flex items-center justify-between gap-3 border-t border-line bg-paper px-4 py-3 sm:mx-0 lg:bottom-4 lg:rounded-2xl lg:border lg:pl-6 lg:shadow-[0_18px_36px_-18px_var(--lift),0_2px_6px_var(--lift)]">
         <span className="num min-w-0 text-xl font-bold">{money_(zero(effective))}</span>
         <div className="flex gap-2">
           <Button onClick={() => router.back()}>Cancel</Button>

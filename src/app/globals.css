@@ -5,11 +5,12 @@
    copies. Blue acts, pink is things you own, yellow is what needs attention. */
 :root {
   color-scheme: light dark;
-  --paper: light-dark(#ffffff, #101122);
-  --wash: light-dark(#f3f2ee, #1a1b30);
+  --paper: light-dark(#ffffff, #14162a);
+  --canvas: light-dark(#f5f5f9, #0c0d1a);
+  --wash: light-dark(#f0f0f6, #20223a);
   --ink: light-dark(#14152b, #f1f1f8);
   --soft: light-dark(#575970, #a9abc4);
-  --line: light-dark(#dddce3, #323450);
+  --line: light-dark(#e5e5ee, #2b2d48);
   --edge: light-dark(#8a8ba0, #6d7092);
   --blue: light-dark(#2336d9, #8b98ff);
   --on-blue: light-dark(#ffffff, #0d0f2b);
@@ -22,18 +23,43 @@
   --on-yellow: #3a3000;
   --sky: light-dark(#dfe3ff, #2a3488);
   --on-sky: light-dark(#1a2794, #e3e7ff);
+  /* Quiet tints of the same copies, for icons and labels. */
+  --rose: light-dark(#ffe3ec, #4a2136);
+  --on-rose: light-dark(#8a1746, #ffc9dc);
+  --sun: light-dark(#fff0b3, #443a12);
+  --on-sun: light-dark(#614900, #ffe694);
+  --mint: light-dark(#d9f4e6, #143c2d);
+  --on-mint: light-dark(#0a5637, #a9ecce);
+  --lilac: light-dark(#ece4ff, #352a5e);
+  --on-lilac: light-dark(#4c2a96, #dccfff);
+  --lift: light-dark(rgb(20 21 43 / 0.09), rgb(0 0 0 / 0.35));
   --red: light-dark(#b3142f, #ff8f9f);
   --green: light-dark(#0d6b45, #6fdcab);
 }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 
+/* The app has its own light and dark switch, so "dark:" follows that and not only the device. */
+@custom-variant dark {
+  :root[data-theme="dark"] & { @slot; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) & { @slot; } }
+}
+
 @theme inline {
   --color-*: initial;
   --color-transparent: transparent;
   --color-current: currentColor;
   --color-paper: var(--paper);
+  --color-canvas: var(--canvas);
   --color-wash: var(--wash);
+  --color-rose: var(--rose);
+  --color-on-rose: var(--on-rose);
+  --color-sun: var(--sun);
+  --color-on-sun: var(--on-sun);
+  --color-mint: var(--mint);
+  --color-on-mint: var(--on-mint);
+  --color-lilac: var(--lilac);
+  --color-on-lilac: var(--on-lilac);
   --color-ink: var(--ink);
   --color-soft: var(--soft);
   --color-line: var(--line);
@@ -71,7 +97,7 @@
 @layer components {
   .num { font-variant-numeric: tabular-nums; }
   .control {
-    width: 100%; min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--edge); border-radius: 0.5rem;
+    width: 100%; min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--edge); border-radius: 0.75rem;
     background: var(--paper); color: var(--ink); font-size: 1.0625rem; line-height: 1.4;
   }
   .control:hover { border-color: var(--ink); }
@@ -80,14 +106,16 @@
   .control::placeholder { color: var(--soft); opacity: 1; }
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; padding: 0.45rem 1.1rem;
-    border-radius: 0.5rem; font-weight: 600; line-height: 1.2; white-space: nowrap; transition: background-color 0.15s, color 0.15s, transform 0.15s;
+    border-radius: 0.75rem; font-weight: 600; line-height: 1.2; white-space: nowrap; transition: background-color 0.15s, color 0.15s, transform 0.15s;
   }
   .btn:active { transform: translateY(1px); }
   .btn:disabled { opacity: 0.5; }
   .btn-main { background: var(--blue); color: var(--on-blue); }
   .btn-main:hover:not(:disabled) { background: color-mix(in oklab, var(--blue), var(--ink) 25%); }
-  .btn-line { border: 1px solid var(--edge); color: var(--ink); }
+  .btn-line { border: 1px solid var(--edge); background: var(--paper); color: var(--ink); }
   .btn-line:hover:not(:disabled) { background: var(--wash); border-color: var(--ink); }
+  .btn-soft { background: var(--sky); color: var(--on-sky); }
+  .btn-soft:hover:not(:disabled) { background: color-mix(in oklab, var(--sky), var(--blue) 18%); }
   .btn-text { color: var(--blue); padding-inline: 0.5rem; }
   .btn-text:hover:not(:disabled) { text-decoration: underline; }
   .btn-red { background: var(--red); color: var(--paper); }
@@ -95,12 +123,24 @@
   .link:hover { text-decoration: underline; }
   .rows > * { border-radius: 0 !important; }
   .rows > * + * { border-top: 1px solid var(--line); }
+  /* A sheet of paper lying on the desk. */
+  .panel { border: 1px solid var(--line); border-radius: 1.25rem; background: var(--paper); box-shadow: 0 10px 24px -18px var(--lift), 0 1px 2px var(--lift); }
+  .quiet-scroll { scrollbar-width: none; }
+  .quiet-scroll::-webkit-scrollbar { display: none; }
   /* Torn paper edge, used only on receipts. */
   .torn {
     --t: 7px; padding-bottom: calc(var(--t) + 1.25rem);
     mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--t) + 0.5px) no-repeat, conic-gradient(from -45deg at bottom, #000 90deg, #0000 0) bottom / calc(var(--t) * 2) var(--t) repeat-x;
   }
 }
+
+/* Inside the app every list is one sheet, its rows running from edge to edge. Not in a layer, so it wins over the rows' own spacing. */
+#main .rows { overflow: hidden; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--paper); box-shadow: 0 10px 24px -18px var(--lift), 0 1px 2px var(--lift); }
+#main .rows:empty { display: none; }
+#main .rows > * { padding-inline: 1rem; }
+#main .rows > li:has(> a:only-child) { padding-inline: 0.5rem; }
+#main .rows.overflow-auto { overflow: auto; }
+#main .panel .rows { margin-inline: -1rem; border: 0; border-radius: 0; background: none; box-shadow: none; }
 
 /* Motion that says something: bars grow from zero, a saved bill prints, a scan passes over the page. */
 .grow-y { transform-origin: bottom; animation: grow-y 0.6s cubic-bezier(0.16, 1, 0.3, 1) backwards; }

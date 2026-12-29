@@ -8,7 +8,7 @@ import { allCategories, getFile, reason, useDB } from "@/lib/store";
 
 export { cx };
 
-type Look = "main" | "line" | "text" | "red";
+type Look = "main" | "line" | "soft" | "text" | "red";
 export function Button({ look = "line", className, type = "button", ...p }: ComponentProps<"button"> & { look?: Look }) {
   return <button type={type} className={cx("btn", `btn-${look}`, className)} {...p} />;
 }
@@ -18,7 +18,7 @@ export function LinkButton({ look = "line", className, ...p }: ComponentProps<ty
 
 export function Page({ title, actions, children, narrow }: { title: ReactNode; actions?: ReactNode; children: ReactNode; narrow?: boolean }) {
   return (
-    <div className={cx("mx-auto w-full px-4 py-6 sm:px-8 sm:py-9", narrow ? "max-w-3xl" : "max-w-6xl")}>
+    <div className={cx("mx-auto w-full px-4 py-6 sm:px-8 sm:py-8", narrow ? "max-w-3xl" : "max-w-6xl")}>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <h1 className="min-w-0 text-[1.75rem] break-words sm:text-[2.125rem]">{title}</h1>
         {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -28,9 +28,9 @@ export function Page({ title, actions, children, narrow }: { title: ReactNode; a
   );
 }
 
-export function Section({ title, action, children, className }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
+export function Section({ title, action, children, className, card }: { title: string; action?: ReactNode; children: ReactNode; className?: string; card?: boolean }) {
   return (
-    <section className={cx("mt-10 first:mt-0", className)}>
+    <section className={cx(card ? "panel mt-6 px-5 pt-3 pb-5 first:mt-0 sm:px-6" : "mt-10 first:mt-0", className)}>
       <div className="mb-2 flex min-h-11 flex-wrap items-center justify-between gap-x-4">
         <h2 className="text-xl">{title}</h2>
         {action}
@@ -111,24 +111,30 @@ export function Check({ label, checked, onChange }: { label: ReactNode; checked:
   );
 }
 
-export function Tabs<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: readonly (readonly [T, string])[]; label: string }) {
+export function Tabs<T extends string>({ value, onChange, options, label, small }: { small?: boolean; value: T; onChange: (v: T) => void; options: readonly (readonly [T, string])[]; label: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  // On a phone the row scrolls sideways, so bring the chosen one into view.
+  useEffect(() => {
+    const row = box.current, on = row?.querySelector<HTMLElement>("[aria-pressed=true]");
+    if (row && on) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+  }, [value]);
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
+    <div ref={box} role="group" aria-label={label} className={cx("quiet-scroll flex overflow-x-auto", small ? "max-w-full rounded-full bg-wash p-1" : "-mx-4 gap-2 px-4 py-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0")}>
       {options.map(([v, l]) => (
-        <button key={v} type="button" aria-pressed={v === value} onClick={() => onChange(v)} className={cx("min-h-11 rounded-full px-4 font-semibold transition-colors", v === value ? "bg-ink text-paper" : "bg-wash text-ink hover:bg-line")}>{l}</button>
+        <button key={v} type="button" aria-pressed={v === value} onClick={() => onChange(v)} className={cx("shrink-0 rounded-full font-semibold whitespace-nowrap transition-colors", small ? "min-h-9 px-3.5" : "min-h-11 border px-4", v === value ? (small ? "bg-paper text-ink shadow-[0_1px_3px_var(--lift)]" : "border-ink bg-ink text-paper") : small ? "text-soft hover:text-ink" : "border-line bg-paper text-ink hover:border-edge")}>{l}</button>
       ))}
     </div>
   );
 }
 
 export function Tag({ tone = "plain", children }: { tone?: "plain" | "yellow" | "red" | "green" | "pink"; children: ReactNode }) {
-  const c = { plain: "bg-wash text-ink", yellow: "bg-yellow text-on-yellow", red: "border border-current text-red", green: "border border-current text-green", pink: "bg-pink text-on-pink" }[tone];
+  const c = { plain: "bg-wash text-ink", yellow: "bg-sun text-on-sun", red: "bg-rose text-red", green: "bg-mint text-on-mint", pink: "bg-rose text-on-rose" }[tone];
   return <span className={cx("inline-flex items-center rounded-full px-2.5 py-0.5 text-sm font-semibold whitespace-nowrap", c)}>{children}</span>;
 }
 
 export function Empty({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="rounded-xl bg-wash px-6 py-10">
+    <div className="panel px-6 py-10 sm:px-8">
       <h2 className="text-xl">{title}</h2>
       <p className="mt-1.5 max-w-[60ch] text-soft">{children}</p>
       {action && <div className="mt-5 flex flex-wrap gap-2">{action}</div>}
@@ -137,7 +143,7 @@ export function Empty({ title, children, action }: { title: string; children: Re
 }
 
 export function Notice({ children, tone = "yellow" }: { children: ReactNode; tone?: "yellow" | "red" }) {
-  return <div role={tone === "red" ? "alert" : undefined} className={cx("rounded-xl px-4 py-3", tone === "red" ? "border-2 border-red text-red" : "bg-yellow text-on-yellow")}>{children}</div>;
+  return <div role={tone === "red" ? "alert" : undefined} className={cx("rounded-xl px-4 py-3", tone === "red" ? "border-2 border-red bg-paper text-red" : "bg-sun text-on-sun")}>{children}</div>;
 }
 
 /** A focused question. Used only when an answer is needed before going on. */

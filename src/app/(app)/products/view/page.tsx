@@ -57,7 +57,7 @@ export default function ViewProduct() {
         </div>
         <div>
           <Section title="Warranty" action={addBtn("Add warranty", { kind: "warranty" })}>
-            {!warranties.length && <p className="text-soft">None added. Add the end date and we will remind you before it runs out.</p>}
+            {!warranties.length && <p className="panel px-5 py-4 text-soft">None added. Add the end date and we will remind you before it runs out.</p>}
             <ul className="rows">{warranties.map((w) => {
               const s = warrantyStatus(w, db.claims);
               const claims = db.claims.filter((c) => c.warrantyId === w.id).sort((a, b) => b.date.localeCompare(a.date));
@@ -77,7 +77,7 @@ export default function ViewProduct() {
             })}</ul>
           </Section>
           <Section title="Servicing" action={addBtn("Plan a service", { kind: "plan" })}>
-            {!plans.length && <p className="text-soft">Nothing planned. Useful for AC servicing, filter changes and inspections.</p>}
+            {!plans.length && <p className="panel px-5 py-4 text-soft">Nothing planned. Useful for AC servicing, filter changes and inspections.</p>}
             <ul className="rows">{plans.map((x) => (
               <li key={x.id} className="py-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -90,7 +90,7 @@ export default function ViewProduct() {
             ))}</ul>
           </Section>
           <Section title="Repairs" action={addBtn("Add repair", { kind: "repair" })}>
-            {!repairs.length && <p className="text-soft">No repairs recorded.</p>}
+            {!repairs.length && <p className="panel px-5 py-4 text-soft">No repairs recorded.</p>}
             <ul className="rows">{repairs.map((r) => {
               const t = db.transactions.find((x) => x.id === r.transactionId);
               return (
@@ -122,7 +122,7 @@ function WarrantyBar({ w }: { w: Warranty }) {
   const used = Math.min(1, Math.max(0, daysBetween(w.start, today()) / Math.max(1, daysBetween(w.start, w.end))));
   return (
     <div className="my-2.5" role="img" aria-label={`${Math.round(used * 100)}% of the warranty period has passed`}>
-      <div className="h-3 overflow-hidden rounded-full bg-sky"><div className={`grow-x h-full rounded-full ${used >= 1 ? "bg-edge" : "bg-blue"}`} style={{ width: `${Math.max(2, used * 100)}%` }} /></div>
+      <div className="h-2.5 overflow-hidden rounded-full bg-wash"><div className={`grow-x h-full rounded-full ${used >= 1 ? "bg-edge" : "bg-blue"}`} style={{ width: `${Math.max(2, used * 100)}%` }} /></div>
       <div className="mt-1 flex justify-between text-sm text-soft"><span>{pretty(w.start)}</span><span>{pretty(w.end)}</span></div>
     </div>
   );
