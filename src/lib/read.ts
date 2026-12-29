@@ -4,7 +4,7 @@ import { BASE } from "./brand";
 import { INDIAN, readNames, readUnsure } from "./names";
 import { fixLabels } from "./spelling";
 import { cutOut, type Piece, readHindi, readPieces, rowsOf } from "./paddle";
-import { parseBill, trust } from "./parse";
+import { findDate, parseBill, trust } from "./parse";
 import type { Extraction } from "./types";
 import { billWords, LANGUAGES, looksEnglish } from "./words";
 
@@ -14,7 +14,7 @@ export const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp,image/hei
 export const MAX_MB = 15;
 
 /** Raise this whenever reading gets better, so bills read by an older version are offered a new reading. */
-const READER = 10;
+const READER = 11;
 export const isOldReading = (x: Extraction | null) => !!x && (x.reader ?? 1) < READER;
 
 /** Check the first bytes, not the file name: a renamed file does not get through. */
@@ -431,6 +431,26 @@ const NOISE = 0.5;
 const TESSERACT_ONLY = new Set(["ko", "ar", "he", "th", "ru", "el"]);
 
 /** The first choice: PaddleOCR finds and reads the text, and the Indian models read the words it does not know. */
+const DATE_AT_END = /\d{1,2}([/.-])\d{1,2}\1\d{2,4}\s*$/;
+/** On a bill known to be Hindi: is this second reading the one to believe? */
+function betterInHindi(p: Piece, h?: { text: string; sure: number }): boolean {
+  if (!h) return false;
+  if (DATE_AT_END.test(p.text) && h.sure > 0.7 && /[\u0900-\u0963]{3}/.test(h.text)) return true; // joinReadings keeps the date
+  if (/[a-z]{4}/i.test(p.text) && p.sure >= Math.max(SURE, h.sure)) return false; // an English word, read well
+  const letters = h.text.match(/[\u0900-\u0963\u0970-\u097f]/g)?.length ?? 0;
+  if (joinReadings(p.text, h.text) !== h.text) return h.sure > 0.7;
+  if (h.sure < (p.sure < 0.8 && letters > 2 ? 0.8 : 0.9)) return false;
+  return letters > 1 || (/^\d+(?:[.,/-]\d+)*$/.test(h.text) && !/^\W*\d+(?:[.,/-]\d+)*\W*$/.test(p.text));
+}
+/** The Hindi reader is better at the word, the main one at the date beside it: "दिनांक ।4/1/2026" and "faion 14/11/2026". */
+function joinReadings(main: string, hindi: string): string {
+  const m = main.match(DATE_AT_END)?.[0].trim(), word = hindi.match(/^[^\d।|]*[\u0900-\u0963\u0970-\u097f][^\d।|]*/)?.[0].trim();
+  if (m && word && findDate(m)) return `${word} ${m}`;
+  // "योग ।180" and "1180": the stroke is a 1 when the other reader says so too.
+  const mended = hindi.replace(/[।|](?=\d)/g, "1"), end = /\d{2,}$/;
+  return mended !== hindi && mended.match(end)?.[0] === main.match(end)?.[0] ? mended : hindi;
+}
+
 async function paddle(pages: (Blob | HTMLCanvasElement)[], progress: Progress, chosen: string): Promise<{ x: Extraction; sure: number }> {
   const texts: string[] = [];
   const doubtful: string[] = [];
@@ -471,7 +491,13 @@ async function paddle(pages: (Blob | HTMLCanvasElement)[], progress: Progress, c
       const letters = (s = "") => s.match(/[\u0900-\u097f]/g)?.length ?? 0;
       const sure = unsure.map((_, i) => hindi[i]?.sure >= 0.9 && letters(hindi[i].text) > 1);
       const isHindi = chosen === "hi" || sure.filter(Boolean).length > 1;
-      unsure.forEach((p, i) => { if (sure[i]) [p.text, p.sure] = [hindi[i].text, 1]; });
+      unsure.forEach((p, i) => { if (sure[i] || (isHindi && betterInHindi(p, hindi[i]))) { sure[i] = true; if (hindi[i].sure < 0.9) doubtful.push(hindi[i].text); [p.text, p.sure] = [joinReadings(p.text, hindi[i].text), 1]; } });
+      // Once we know the bill is Hindi, the Hindi reader looks at everything else too: the main one can be sure of "ISS" where 155 is written.
+      if (isHindi) {
+        const others = pieces.filter((p) => !unsure.includes(p)).slice(0, 120);
+        const again = await readHindi(canvas, others, () => {}).catch(() => []);
+        others.forEach((p, i) => { if (betterInHindi(p, again[i])) { if (again[i].sure < 0.9) doubtful.push(again[i].text); [p.text, p.sure] = [joinReadings(p.text, again[i].text), 1]; } });
+      }
       // On a Hindi bill the shop's name is the biggest print at the top, not simply the first line.
       const top = pieces.filter((p) => p.y < canvas.height * 0.35 && !/\d/.test(p.text) && p.text.length > 3).sort((a, b) => b.h - a.h);
       if (!at && isHindi && top[0]?.h > (top[1]?.h ?? 0) * 1.2) shop = top[0].text;

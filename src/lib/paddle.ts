@@ -198,7 +198,11 @@ export async function readHindi(source: HTMLCanvasElement, pieces: Rect[], progr
   const { ort } = await load(progress);
   const { read, letters } = await loadHindi(progress);
   const out: { text: string; sure: number }[] = [];
-  for (const b of pieces) out.push(await readStrip(ort, read, letters, cutOut(source, b, HEIGHT)));
+  for (const b of pieces) {
+    const { text, sure } = await readStrip(ort, read, letters, cutOut(source, b, HEIGHT));
+    // A stroke that no Hindi word can have: a halant straight after a vowel sign or a full vowel.
+    out.push({ text: text.replace(/([\u0904-\u0914\u093e-\u094c])\u094d/g, "$1"), sure });
+  }
   return out;
 }
 

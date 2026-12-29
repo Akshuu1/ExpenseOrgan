@@ -65,6 +65,7 @@ const DATE_PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
 const monthOf = (s: string) => MONTHS.findIndex((m) => m.toLowerCase() === s.slice(0, 3).toLowerCase()) + 1;
 
 export function findDate(line: string, monthFirst = false): string {
+  if (/[।|]\d{1,2}[/.-]\d/.test(line)) return ""; // a stroke that may be the 1 of 14: better no date than a wrong one
   const us = monthFirst ? line.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})\b/) : null;
   if (us && makeDate(+us[3], +us[1], +us[2])) return makeDate(+us[3], +us[1], +us[2]);
   for (const [re, make] of DATE_PATTERNS) {
@@ -96,7 +97,7 @@ const TAX_TABLE = /(gst|tax|vat|hsn)\s*(summary|analysis|break\s*-?up|details)/i
 const WITHOUT_TAX = /exclu|before (tax|gst)|w\/?o (tax|gst)/i;
 const PAID = /^\W*(cash|visa|master|card|debit|credit|upi|gpay|phonepe|paytm|amount paid|paid|tender\w*|payment|tl|euro)\b/i;
 const CHANGE = /\bchange\b|balance (due|returned)/i;
-const STRONG_TOTAL = /total\s*refund|refund\s*(?:amount|total|due)|grand\s*total|final\s*total|nett?\s*(payable|amount|total)|(amount|amt)\s*(payable|due)|total\s*(amount|amt|sales?|payable|due|fare|paid)|bill\s*amount|invoice\s*(total|value)|amount paid/i;
+const STRONG_TOTAL = /^\W*(?:amount|amt)\.?\s*(?:\((?:rs\.?|inr|₹)\))?\s*[:=]\s*(?:rs\.?|inr|₹)?\s*\d|total\s*refund|refund\s*(?:amount|total|due)|grand\s*total|final\s*total|nett?\s*(payable|amount|total)|(amount|amt)\s*(payable|due)|total\s*(amount|amt|sales?|payable|due|fare|paid)|bill\s*amount|invoice\s*(total|value)|amount paid/i;
 // Up to two scraps of misread background may stand before the word.
 const TOTAL = /^\W*(?:\d{1,2} item\(?s?\)?\s+)?(?:(?!sub|gst|vat|tax|qty|net)\w{1,3}(?:\W*[|:=\\-]\W*|\s{2,})){0,2}(?:t[o0.]t[ae][l1i]\b|montant\b(?!\s*(?:tva|ht))|gesamt|summe\b|importe\b)/i;
 const NOT_TOTAL = /total\s*(\d+\s*%|items?|qty|quantity|savings?|tax|c?s?gst|vat|discount|disc|units|pcs|saving)|item\s*count|qty\s*count|you saved|in words/i;
@@ -105,7 +106,7 @@ const HEADER_NUM = /(qty|quantity|rate|price|amount|mrp|total)/i;
 const FEE = /service charge|freight|delivery|shipping|packing|packaging|loading|convenience fee|platform fee|handling/i;
 const META = /gstin|invoice|bill no|receipt no|\b(?:(?:tele)?phone|mobile|mob)\b\s*(?:no\b|number\b|num\b|[.:]|\+|\(?\d{4,})|ph[.:]|tel[.:]|email|@|www\.|address|order (no|id)|customer|fssai|\bpan\b|cin[.:]|date|time|cashier|\btrans[.:]|terminal|table no|state code|consumer|account no|ship to|bill to/i;
 /** Bank details, addresses and small print. They hold numbers, but nobody bought them. */
-const NOT_BOUGHT = /\b(ifsc|swift|micr|branch|bank name|upi ?id|jurisdiction|declaration|place of supply|reverse charge|e-?way|vehicle (?:no|number)|our risk|subject to|terms (?:&|and|of))\b|^\W*(?:state|a\/c|pin ?code)\b(?! bank)/i;
+const NOT_BOUGHT = /^\W*(?:(?:rate|volume|density|quantity|qty|pump|nozzle)\b[^\d:]*:|(?:(?:no\.? of|total)\s+)?items?\s*[:(]\s*\d)|\b(ifsc|swift|micr|branch|bank name|upi ?id|jurisdiction|declaration|place of supply|reverse charge|e-?way|vehicle (?:no|number)|our risk|subject to|terms (?:&|and|of))\b|^\W*(?:state|a\/c|pin ?code)\b(?! bank)/i;
 /** Card slips and tills print long reference numbers. Nothing on such a line is ever money. */
 const REFERENCE = /(op[eé]ration|op[eé]raci[oó]n|operazione|transaction|autori[sz]a\w*|authori[sz]ation|approval|auth|reference|ref|rrn|utr|txn|trans|terminal|merchant|batch|trace|stan|slip|member|token)\W{0,3}(num\w*|n[o°º]|nr|code|id|#|:)/iu;
 const FOOTER = /thank|visit again|terms|payment|paid by|upi|card|cash|change|authori[sz]|signature|e\.?\s?&\s?o|exchange|return/i;
@@ -125,18 +126,20 @@ function findMerchant(lines: string[], raw: string[]): { value: string; how: Cer
   // "Techno World   INVOICE": what stands to the right is another column.
   const column = (l: string, i = Math.max(0, l.split(/\s{2,}/).findIndex(hasWord))) => l.split(/\s{2,}/)[i] ?? "";
   const top = lines.slice(0, 8).map((l, i) => ({ l: hasWord(column(l)) ? column(l) : l, own: hasWord(column(l)) ? column(raw[i]) : raw[i] }));
-  const legal = top.find(({ l, own }) => (COMPANY.test(l) || COMPANY_ABROAD.test(own)) && !META.test(l) && !ADDRESS.test(l) && l.length < 60);
+  const legal = top.find(({ l, own }) => !KIND_OF_PLACE.test(l) && (COMPANY.test(l) || COMPANY_ABROAD.test(own)) && !META.test(l) && !ADDRESS.test(l) && l.length < 60);
   for (const { l, own } of [...(legal ? [legal] : []), ...top.slice(0, 6)]) {
     const name = respace(tidy(own.replace(/tax invoice|cash memo|bill of supply/gi, "").replace(/^\W*[a-z]{1,2}\s+(?=\p{Lu}{3,})/u, "").replace(/\s+[#%*~|<>=]\S*\s*$/, "")), raw.slice(0, 8));
-    if (!hasWord(name) || (name.match(/[\p{L}\p{M}]/gu) ?? []).length < (WIDE.test(name) ? 2 : 3) || GENERIC.test(tidy(l)) || GENERIC.test(name) || GSTIN.test(l) || META.test(l) || ADDRESS.test(l) || STREET.test(own) || findDate(l)) continue;
+    if (!hasWord(name) || (name.match(/[\p{L}\p{M}]/gu) ?? []).length < (WIDE.test(name) ? 2 : 3) || GENERIC.test(tidy(l)) || KIND_OF_PLACE.test(l) || GENERIC.test(name) || GSTIN.test(l) || META.test(l) || ADDRESS.test(l) || STREET.test(own) || findDate(l)) continue;
     return { value: nameCase(name), how: "guess" };
   }
   return { value: "", how: "missing" };
 }
 
+/** "Family Restaurant" under the name says what it is, not what it is called. "Indian Oil" is the brand above the pump's name. */
+const KIND_OF_PLACE = /^\W*(?:(?:a|an|the|family|pure|100%|veg|vegetarian|non|multi|cuisine|fine|dining|ac|and|bar|[&-])[\s-]*)+restaurant\W*$|^\W*(?:indian ?oil|bharat petroleum|hindustan petroleum|hp|bp|bpcl|hpcl|iocl)\W*$/i;
 const COMPANY_ABROAD = /\b(s\.?a\.?r\.?l|s\.?r\.?l|s\.?p\.?a|s\.a\.s?|ltda|sp\. z o\.o|a\.s|oy|ab|b\.v)\b\.?|株式会社|有限公司|주식회사|\(주\)/i;
 const STREET = /stra(ss|ß|l)e\b|str\.\s*\d|\b(rue|calle|plaza|piazza|avenida|avda)\b|^\d{5}\s+\p{L}|[都道府県].{0,8}[市区町]|[省市].{1,8}[路街]/iu;
-const COMPANY = /\b(pvt|ltd|llp|sdn|bhd|inc|gmbh|enterprises?|traders?|trading|stores?|mart|supermarket|restaurant|electronics|pharmacy|medicals|hardware|bakery|bazaar|markt|drogerie|apotheke|supermercado|mercado|farmacia|restaurante|ristorante|trattoria|boulangerie|pharmacie)\b/i;
+const COMPANY = /\b(fuels?|filling station|petrol pump|pvt|ltd|llp|sdn|bhd|inc|gmbh|enterprises?|traders?|trading|stores?|mart|supermarket|restaurant|electronics|pharmacy|medicals|hardware|bakery|bazaar|markt|drogerie|apotheke|supermercado|mercado|farmacia|restaurante|ristorante|trattoria|boulangerie|pharmacie)\b/i;
 
 /** Logos are printed with wide gaps, so "HOME" can come out as "HOM E". Copy the spacing of the address line. */
 function respace(name: string, top: string[]): string {
@@ -187,7 +190,7 @@ function parseItem(raw: string, hasHsn: boolean, decimals: boolean): Omit<Extrac
   let check = false;
   if (nums.length > 1) {
     const close = (q: number, p: number) => Math.abs((q / 100) * p - total) <= Math.max(2, total * 0.001);
-    let found = false;
+    let found = nums.length === 2 && nums[0] === total; // the same amount twice is one piece
     for (let i = 0; i < nums.length - 1 && !found; i++)
       for (let j = 0; j < nums.length - 1 && !found; j++) {
         if (i === j || nums[i] <= 0 || nums[i] > 1000_00) continue;
@@ -225,7 +228,7 @@ const RATES = [3, 5, 12, 18, 28, 40];
  * of columns. Works out which number is which from the sums a true row must satisfy: quantity x rate = value,
  * and value + tax = total. A point the camera lost ("52000" for 520.00) is put back only when the sums then fit.
  */
-function tableRow(raw: string, hasHsn: boolean, decimals: boolean): Omit<ExtractedItem, "kind" | "categoryId"> | null {
+function tableRow(raw: string, hasHsn: boolean, decimals: boolean, qtyFirst = false): Omit<ExtractedItem, "kind" | "categoryId"> | null {
   const cells = raw.split(/\s{2,}|\s*[|[\]{}]\s*/).map((c) => c.trim()).filter(Boolean);
   const at = cells.findIndex((c) => /\p{L}{3}/u.test(c) && !new RegExp(`^\\W*[\\d.]*\\s*(?:${UNIT})\\W*$`, "i").test(c));
   if (at < 0 || at > 2) return null;
@@ -289,7 +292,7 @@ function tableRow(raw: string, hasHsn: boolean, decimals: boolean): Omit<Extract
       if (!ends.length) continue;
       const e = ends.reduce((a, b) => (b.cost < a.cost ? b : a));
       for (let p = first; p <= last; p++) if (p !== q && p !== v && p < v) for (const price of cols[p].options)
-        if (Math.abs(qty * price.n - value.n) <= Math.max(1, qty * 0.5)) offer(qty, price.n, e.total, e.tax, cols[q].unit, start + value.cost + price.cost + e.cost);
+        if (Math.abs(qty * price.n - value.n) <= Math.max(1, qty * 0.5)) offer(qty, price.n, e.total, e.tax, cols[q].unit, start + value.cost + price.cost + e.cost + (qtyFirst && p < q ? 1 : 0));
       // The rate was misread, but value, tax and total prove each other, so the rate follows from them.
       if (cols[q].unit && e.tax > 0 && q < v - 1 && Number.isInteger(value.n / qty)) offer(qty, value.n / qty, e.total, e.tax, cols[q].unit, 3 + start + value.cost + e.cost);
     }
@@ -316,14 +319,14 @@ function rowsByNumbers(lines: string[]): { items: { name: string; qty: number; p
   let sum = 0;
   for (const l of lines) {
     if (REFERENCE.test(l) || findDate(l)) continue;
-    const n = (l.match(/\d[\d,]*(?:\.\d{1,2})?/g) ?? []).map((x) => Number(x.replace(/,/g, "")));
+    const n = (l.replace(/\b(?:0?[1-9]|1[0-2])[/-](?:20)?\d{2}\b/g, " ").match(/\d[\d,]*(?:\.\d{1,2})?/g) ?? []).map((x) => Number(x.replace(/,/g, "")));
     if (items.length > 1 && n.some((x) => Math.abs(x - sum) < 0.01)) return { items, total: toPaise(String(sum)) };
     const end = n.at(-1) ?? 0;
     const pairs = n.slice(0, -1).flatMap((a, i, all) => [...all.slice(i + 1).map((b) => [a, b]), ...String(a).split("").slice(1).map((_, k) => [Number(String(a).slice(0, k + 1)), Number(String(a).slice(k + 1))])]);
     const hit = end > 9 && pairs.find(([a, b]) => a > 0 && b > 1 && Math.abs(a * b - end) < 0.01);
     if (!hit) continue;
     // The name is what stands before the numbers, less the serial number.
-    const name = l.replace(/^\s*\d{1,3}[.)]?\s+(?=\D)/, "").split(/\s{2,}\d/)[0].trim();
+    const name = l.replace(/^\s*\d{1,3}[.)]?\s+(?=\D)/, "").split(/\s{2,}\d/)[0].replace(/\s{2,}(?=\S*\d).*/, "").trim();
     items.push({ name: (name.match(/\p{L}/gu)?.length ?? 0) > 2 ? name : "", qty: hit[0], price: Math.round(hit[1] * 100), total: Math.round(end * 100) });
     sum += end;
   }
@@ -394,7 +397,7 @@ function pickTotal(lines: string[], decimals: boolean, fromSubtotal: number, fro
 const joinThousands = (l: string, language: string) => (language !== "en" && (STRONG_TOTAL.test(l) || TOTAL.test(l) || PAID.test(l) || SUBTOTAL.test(l)) ? l.replace(/(?<![\d.,])(\d{1,3}(?: \d{3})+\.\d{2})(?!\d)/, (n) => n.replaceAll(" ", "")) : l);
 
 export function parseBill(original: string, engine: Extraction["engine"] = "ocr", hint = ""): Extraction {
-  const tidyText = plainDigits(original).replace(/[\u3040-\u30ff\u3400-\u9fff](?: [\u3040-\u30ff\u3400-\u9fff]){2,}/g, (w) => w.replaceAll(" ", ""));
+  const tidyText = plainDigits(original).replace(/([-/.]20\d{2})(?=\d{2}:\d{2})/g, "$1 ").replace(/(?<![\p{L}\d.,])0(?=[a-z]{2})(?!kg|gm|ml|mm|cm|pcs|nos|ltr|ff)/gu, "O").replace(/\b([CSI]?GST|UTGST|VAT)(?=\d{1,2}(?:\.\d+)?\s*%)/gi, "$1 ").replace(/[\u3040-\u30ff\u3400-\u9fff](?: [\u3040-\u30ff\u3400-\u9fff]){2,}/g, (w) => w.replaceAll(" ", ""));
   const language = hint || findLanguage(tidyText) || "en";
   const { code: currency, guess: guessed } = findCurrency(tidyText, language);
   const signless = currency === "INR" || !currency ? tidyText : dropSigns(language === "ja" ? tidyText.replace(/\\(?=\d)/g, "").replace(/(?<=\d)\s?[※軽*]/g, "") : tidyText);
@@ -418,6 +421,7 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
   certainty.merchant = merchant.how;
   const bill = classifyBill(toEnglish(merchant.value, language), english);
 
+  const headerAt = lines.findIndex((l) => HEADER.test(l) && HEADER_NUM.test(l) && amounts(l).length < 2);
   let invoiceNo = "";
   let date = "";
   let dueDate = "";
@@ -434,13 +438,16 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
       if (against && !dateOn(against)) refundFor ||= against;
       if (mine && !dateOn(mine)) invoiceNo ||= mine;
     }
-    const inv = l.match(/(?:invoice|bill|receipt|order|inv)\.?\s*(?:no|number|num|id|#)?\s*[.:#\s-]*([A-Z0-9][A-Z0-9/-]*\d[A-Z0-9/-]*)/i);
+    const number = (word: string) => l.match(new RegExp(`(?:${word})\\.?\\s*(?:no|number|num|id|#)?\\s*[.:#\\s-]*([A-Z0-9][A-Z0-9/-]*\\d[A-Z0-9/-]*)`, "i"));
+    const inv = number("invoice|bill|receipt|inv") ?? (/invoice\s*(?:no|number)/i.test(english) ? null : number("order"));
     if (inv && inv[1].length > 2 && !dateOn(inv[1]) && inv[1] !== invoiceNo && inv[1] !== corrects) {
       if (/(?:invoice|bill)\s*(?:no|number)\b/i.test(l)) numbers.add(inv[1]);
       // On a refund, a plain "Invoice No" is the bill being refunded.
       if (refund) refundFor ||= inv[1];
       else invoiceNo ||= inv[1];
     }
+    // Small shops: "Bill No 57", or the "No. 146" printed on the pages of a bill book.
+    else if (!refund && !invoiceNo) invoiceNo = l.match(/(?:invoice|bill|receipt)\s*(?:no|number)\b[\s.:#-]*(\d{1,2})(?=\s{2,}|\s*$)/i)?.[1] ?? (l === lines[headerAt] || lines.indexOf(l) > 8 ? "" : l.match(/^\W*no\s*[.:]?\s*(\d{1,6})(?=\s{2,}|\s*$)/i)?.[1] ?? "");
     if (/due\s*(date|on|by)|pay\s*(by|before)|last date/i.test(l)) {
       const at = l.search(/due\s*(date|on|by)|pay\s*(by|before)|last date/i);
       dueDate ||= dateOn(l.slice(at));
@@ -453,6 +460,9 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
     }
     if (!date && /date|dt[.:]|dated/i.test(l) && !/expiry|exp\.|mfg|delivery date/i.test(l)) date = dateOn(l.slice(l.search(/date|dt[.:]/i))) || dateOn(l);
   }
+  // Online shops print the day of the order and the day of the bill. The bill's own counts.
+  const itsOwn = lines.map((l) => { const at = l.search(/(?:invoice|bill|receipt)\s*date/i); return at < 0 ? "" : dateOn(l.slice(at)); }).find(Boolean);
+  if (itsOwn) date = itsOwn;
   if (date) certainty.date = "labelled";
   else {
     date = lines.map(dateOn).find((d) => d && d !== dueDate) ?? "";
@@ -467,7 +477,6 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
   let subtotal = 0, discount = 0, tax = 0, roundOff = 0;
   const gstLines: number[] = [];
   let totalTax = 0;
-  const headerAt = lines.findIndex((l) => HEADER.test(l) && HEADER_NUM.test(l) && amounts(l).length < 2);
   const summaryAt = lines.findIndex((l, i) => i > headerAt && (SUBTOTAL.test(l) || STRONG_TOTAL.test(l) || (TOTAL.test(l) && !NOT_TOTAL.test(l)) || (TAX.test(l) && !/gstin/i.test(l) && amounts(l).length > 0 && (headerAt >= 0 || language !== "en"))) && lastAmount(l) !== undefined);
   const tableAt = lines.findIndex((l, i) => i > Math.max(summaryAt, 0) && summaryAt >= 0 && TAX_TABLE.test(l) && !DECIMAL.test(l));
   const summary = summaryAt < 0 ? [] : lines.slice(summaryAt, tableAt < 0 ? undefined : tableAt).map(moneySide);
@@ -503,6 +512,9 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
   if (!isUtility) {
     const hasHsn = headerAt >= 0 && /hsn|sac/i.test(lines[headerAt]);
     const end = summaryAt < 0 ? lines.length : summaryAt;
+    // "Qty Rate Amount": then in "1  290  290.00" the 1 is the quantity.
+    const [qtyAt, rateAt] = headerAt < 0 ? [-1, -1] : [/\b(?:qty|quantity|nights?)\b/i, /\b(?:rate|price|mrp)\b/i].map((re) => lines[headerAt].search(re));
+    const qtyFirst = qtyAt >= 0 && rateAt > qtyAt;
     const body = lines.slice(headerAt + 1, end);
     const bodyOwn = own.slice(headerAt + 1, end);
     const used = new Set<number>();
@@ -548,7 +560,15 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
         discount += toPaise(minus[1] ?? minus[2]);
         continue;
       }
-      const it = (headerAt >= 0 ? tableRow(bodyOwn[n], hasHsn, decimals) : null) ?? parseItem(bodyOwn[n], hasHsn, decimals);
+      // A long name runs on to a second line: "Mobile Cover" and under it "Redmi 13". It has no price of its own.
+      const next = body.slice(n + 1).find((x) => DECIMAL.test(x));
+      const goesOn = next === undefined || hasWord(next);
+      if (headerAt >= 0 && decimals && last && !used.has(n) && goesOn && n > 0 && (DECIMAL.test(body[n - 1]) || used.has(n - 1)) && !DECIMAL.test(l) && !/\s{2,}|[:%]/.test(bodyOwn[n]) && l.length < 40 && !FOOTER.test(l) && !FEE.test(l)) {
+        last.description = `${last.description} ${tidy(bodyOwn[n])}`;
+        used.add(n);
+        continue;
+      }
+      const it = (headerAt >= 0 ? tableRow(bodyOwn[n], hasHsn, decimals, qtyFirst) : null) ?? parseItem(bodyOwn[n], hasHsn, decimals);
       if (!it) continue;
       if (!hasWord(it.description)) {
         // Many tills print the name above or below the price.

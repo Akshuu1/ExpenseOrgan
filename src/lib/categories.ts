@@ -90,6 +90,17 @@ const RULES: [string, ItemKind, string][] = [
   ["transport-vehicles/fuel", "consumable", "petrol|diesel|cng|fuel"],
 ];
 
+// What a shop's own name says. Only the name: "school" further down may be a school bag.
+const SHOP_RULES: [string, string][] = [
+  ["health-personal-care/medical", "hospital|nursing home|clinic|diagnostic|pathology|polyclinic|hospitals"],
+  ["education/school-fees", "public school|high school|school|vidyalaya|vidya mandir|convent"],
+  ["education/college-fees", "college|university|institute of technology"],
+  ["shopping-fashion/jewellery", "jeweller|jewellers|jewellery"],
+  ["home-furniture/home-improvement", "hardware|paint house|sanitary"],
+  ["education/books", "book depot|book store|book shop"],
+  ["education/stationery", "stationer|stationery"],
+];
+
 // Whole-bill rules: the merchant or the wording says what kind of bill this is.
 const BILL_RULES: [string, string, string][] = [
   ["bills-utilities/electricity", "Utility bill", "bescom|electricity|discom|msedcl|mahavitaran|tata power|bses|torrent power|tangedco|kseb|adani electricity|units consumed|kwh|energy charge"],
@@ -124,6 +135,7 @@ const BILL_RULES: [string, string, string][] = [
 const matcher = (words: string) =>
   new RegExp(`(?:^|[^a-z])(?:${words.split("|").map((w) => (w.length <= 5 ? `${w}(?:e?s)?(?![a-z])` : w)).join("|")})`, "i");
 const compiled = RULES.map(([id, kind, words]) => ({ id, kind, re: matcher(words) }));
+const compiledShops = SHOP_RULES.map(([id, words]) => ({ id, docType: "Bill", re: matcher(words) }));
 const compiledBills = BILL_RULES.map(([id, docType, words]) => ({ id, docType, re: matcher(words) }));
 
 // What kind of thing a category holds, for names the rules above do not know.
@@ -152,6 +164,8 @@ export function classifyItem(description: string, billCategory = ""): { category
   const need = rule && (translated || rule.kind === "service" || rule.kind === "fee") ? 0.6 : like && isKept(like.categoryId) && like.categoryId !== rule?.id ? 0.45 : billCategory ? 0.4 : ALIKE;
   const hit = like && like.alike >= need ? { id: like.categoryId, kind: rule?.id === like.categoryId ? rule.kind : kindOf(like.categoryId) } : rule;
   const dining = billCategory.startsWith("food-dining");
+  // "Making Charges" is money for work, not one more thing to own.
+  if (hit?.kind === "product" && /\b(?:charges?|fees?)\W*$/i.test(name)) return { categoryId: hit.id, kind: "service" };
   if (hit && !(dining && hit.kind !== "fee")) return { categoryId: hit.id, kind: hit.kind };
   if (dining) return { categoryId: hit?.id.startsWith("food-dining") ? hit.id : billCategory, kind: "food" };
   return { categoryId: billCategory || UNSORTED, kind: "other" };
@@ -159,7 +173,7 @@ export function classifyItem(description: string, billCategory = ""): { category
 
 export function classifyBill(merchant: string, text: string): { categoryId: string; docType: string } {
   // The shop's own name is far better evidence than any word further down the page.
-  const hit = compiledBills.find((r) => r.re.test(merchant)) ?? compiledBills.find((r) => r.re.test(text));
+  const hit = compiledBills.find((r) => r.re.test(merchant)) ?? compiledShops.find((r) => r.re.test(merchant)) ?? compiledBills.find((r) => r.re.test(text));
   return hit ? { categoryId: hit.id, docType: hit.docType } : { categoryId: "", docType: "Other" };
 }
 
