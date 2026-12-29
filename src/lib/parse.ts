@@ -90,6 +90,8 @@ const HEADER = /(description|particulars|item|product)/i;
 const HEADER_NUM = /(qty|quantity|rate|price|amount|mrp|total)/i;
 const FEE = /service charge|delivery|shipping|packing|convenience fee|platform fee|handling/i;
 const META = /gstin|invoice|bill no|receipt no|phone|mobile|ph[.:]|tel[.:]|email|@|www\.|address|order (no|id)|customer|fssai|\bpan\b|cin[.:]|date|time|cashier|\btrans[.:]|terminal|table no|state code|consumer|account no|ship to|bill to/i;
+/** Card slips and tills print long reference numbers. Nothing on such a line is ever money. */
+const REFERENCE = /(op[eé]ration|op[eé]raci[oó]n|operazione|transaction|autori[sz]a\w*|authori[sz]ation|approval|auth|reference|ref|rrn|utr|txn|trans|terminal|merchant|batch|trace|stan|slip|member|token)\W{0,3}(num\w*|n[o°º]|nr|code|id|#|:)/iu;
 const FOOTER = /thank|visit again|terms|payment|paid by|upi|card|cash|change|authori[sz]|signature|e\.?\s?&\s?o|exchange|return/i;
 const ADDRESS = /\b(road|rd|street|st|nagar|floor|sector|layout|cross|main|colony|marg|plot|shop no|complex|\d{6})\b/i;
 const GENERIC = /^(tax\s*invoice|invoice|bill|cash\s*(memo|bill)|receipt|retail invoice|original.*|duplicate.*|estimate|welcome.*|bill of supply|.*for recipient.*)$/i;
@@ -200,6 +202,7 @@ function pickTotal(lines: string[], decimals: boolean, fromSubtotal: number, fro
   };
   let paid = 0;
   for (const [at, l] of lines.entries()) {
+    if (REFERENCE.test(l)) continue;
     const isLabel = STRONG_TOTAL.test(l) || TOTAL.test(l);
     // "Total 14 90": a gap where the point was.
     const n = lastAmount(decimals && (isLabel || PAID.test(l)) ? l.replace(/(?<![\d.,])(\d{1,5}) (\d{2})\s*$/, "$1.$2") : l);
@@ -340,7 +343,7 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
         last.warrantyMonths ||= Number(w[1] ?? w[3]) * (/month/i.test(w[2] ?? w[4]) ? 1 : 12);
         continue;
       }
-      if (META.test(l) || GSTIN.test(l) || (headerAt < 0 && (FOOTER.test(l) || isAddress(l, headerAt + 1 + n) || findDate(l)))) continue;
+      if (META.test(l) || REFERENCE.test(l) || GSTIN.test(l) || (headerAt < 0 && (FOOTER.test(l) || isAddress(l, headerAt + 1 + n) || findDate(l)))) continue;
       if (language !== "en" && decimals && !DECIMAL.test(l)) continue; // no price on this row
       // "2 Stk x 0.99" or "0.345 kg x 12.90" printed under the row it explains.
       const count = l.match(/^\s*(\d+(?:\.\d{1,3})?)\s*(\p{L}{0,5})\.?\s*[x×*@]\s*(\d+(?:\.\d{1,2})?)(?:\s*\/?\s*\p{L}{0,4})?\s*$/iu);

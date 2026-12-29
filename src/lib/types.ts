@@ -57,6 +57,7 @@ export type Doc = {
   uploadedAt: string;
   status: "review" | "saved"; // review = read, waiting for the user to confirm
   extraction: Extraction | null; // what the reader found; never overwritten by corrections
+  replaces?: string; // a saved record being read again; it goes when this one is saved
 };
 
 /** One document can support many records, and one record can have many documents. */
@@ -171,6 +172,7 @@ export type ExtractedItem = {
 export type Extraction = {
   engine: "pdf-text" | "ocr" | "none";
   text: string;
+  reader?: number; // which version of the reader made this; missing on the first ones
   language?: string; // key of LANGUAGES in words.ts
   currency?: string; // printed on the bill; "" or missing when it does not say
   docType: string;

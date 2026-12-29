@@ -59,7 +59,7 @@ function ProductForm({ p }: { p?: Product }) {
       <Text label="Serial number" value={f.serial} onChange={up("serial")} />
       <Text label="Bought on" type="date" value={f.purchaseDate} onChange={up("purchaseDate")} />
       <Text label="Bought from" value={f.seller} onChange={up("seller")} />
-      <Amount label="Price" value={price} onChange={setPrice} error={tried ? err.price : ""} />
+      <Amount currency={settingsOf(db).currency} label="Price" value={price} onChange={setPrice} error={tried ? err.price : ""} />
       {!p && <Text label="Warranty, in months" inputMode="numeric" value={months} onChange={(v) => setMonths(v.replace(/\D/g, "").slice(0, 3))} hint="Leave empty if there is none." />}
       {p && <Pick label="Status" value={f.status} onChange={up("status")} options={[["owned", "I own it"], ["sold", "Sold"], ["disposed", "Thrown away or given away"]]} hint="Reminders stop once you no longer own it." />}
       <Area wrap="sm:col-span-2" label="Notes" value={f.notes} onChange={up("notes")} />

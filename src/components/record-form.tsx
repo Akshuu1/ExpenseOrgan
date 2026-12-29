@@ -7,8 +7,8 @@ import { classifyItem, isKept, isMonthly } from "@/lib/categories";
 import { addDays, addMonths, nextOccurrence, pretty, today } from "@/lib/dates";
 import { findDuplicates } from "@/lib/duplicates";
 import { ACCEPT, attachOps } from "@/lib/intake";
-import { CURRENCY_CHOICES, money, toInput, toPaise } from "@/lib/money";
-import { commit, newId, settingsOf, useDB, type Op } from "@/lib/store";
+import { CURRENCY_CHOICES, money, symbolOf, toInput, toPaise } from "@/lib/money";
+import { commit, deleteBillAndMadeOps, newId, settingsOf, useDB, type Op } from "@/lib/store";
 import type { Certainty, Extraction, Item, ItemKind, Transaction, TxType } from "@/lib/types";
 import { Amount, Area, Button, CategoryPick, Check, cx, Field, Notice, Pick, say, Text, useBusy } from "./ui";
 
@@ -93,8 +93,8 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
   const bad = Object.values(errors).some(Boolean);
   const show = (e: string) => (tried ? e : "");
 
-  const hash = db.docs.find((d) => d.id === docId)?.hash;
-  const dupes = useMemo(() => findDuplicates(db, { id, merchant: t.merchant, date: t.date, total: effective, invoiceNo: t.invoiceNo, type: t.type }, hash, docId), [db, id, t.merchant, t.date, effective, t.invoiceNo, t.type, hash, docId]);
+  const { hash, replaces } = db.docs.find((d) => d.id === docId) ?? {};
+  const dupes = useMemo(() => findDuplicates(db, { id, merchant: t.merchant, date: t.date, total: effective, invoiceNo: t.invoiceNo, type: t.type }, hash, docId).filter((d) => d.transaction.id !== replaces), [db, id, replaces, t.merchant, t.date, effective, t.invoiceNo, t.type, hash, docId]);
   const same = (a: string, b: string) => !!a && !!b && a.toLowerCase().includes(b.toLowerCase().split(" ")[0]);
   const template = db.recurring.find((r) => r.active && !t.recurringId && isNew && (same(t.merchant, r.merchant) || same(r.merchant, t.merchant)));
   const linked = t.recurringId || (template && !notLinked && template.categoryId === t.categoryId ? template.id : "");
@@ -117,6 +117,8 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
       discount: disc, tax, charges, roundOff: round, subtotal: rows.length ? rowSum : t.subtotal, refundOf: isMoneyIn ? t.refundOf : "",
     };
     const ops: Op[] = [{ table: "transactions", put: tx }];
+    // A new reading of a saved bill takes the place of the old record and of what that one added.
+    if (replaces && db.transactions.some((x) => x.id === replaces)) ops.unshift(...deleteBillAndMadeOps(db, replaces).filter((o) => !(o.table === "recurring" && "del" in o && o.del === linked)));
     items.filter((i) => !rows.some((r) => r.id === i.id)).forEach((i) => {
       ops.push({ table: "items", del: i.id });
       db.products.filter((p) => p.itemId === i.id).forEach((p) => ops.push({ table: "products", put: { ...p, itemId: "" } }));
@@ -137,7 +139,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
     });
     if (docId) {
       const doc = db.docs.find((d) => d.id === docId);
-      if (doc) ops.push({ table: "docs", put: { ...doc, status: "saved" } });
+      if (doc) ops.push({ table: "docs", put: { ...doc, status: "saved", replaces: undefined } });
       if (!db.links.some((l) => l.docId === docId && l.entityId === id)) ops.push({ table: "links", put: { id: newId(), docId, entity: "transaction", entityId: id } });
     }
     ops.push(...(await attachOps(files, "transaction", id)));
@@ -148,7 +150,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
 
     // Recording this month's bill moves the reminder on; the date alone never does.
     const rec = db.recurring.find((r) => r.id === tx.recurringId);
-    if (isNew && rec && tx.date >= addDays(rec.nextDue, -20)) ops.push({ table: "recurring", put: { ...rec, nextDue: nextOccurrence(rec.start, rec.frequency, rec.customDays, rec.nextDue) } });
+    if (isNew && !replaces && rec && tx.date >= addDays(rec.nextDue, -20)) ops.push({ table: "recurring", put: { ...rec, nextDue: nextOccurrence(rec.start, rec.frequency, rec.customDays, rec.nextDue) } });
 
     if (repeats) {
       const rid = newId();
@@ -184,17 +186,17 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Text label="Title" value={t.title} onChange={(title) => up({ title })} error={show(errors.title)} placeholder="Groceries, dinner, rent" wrap="sm:col-span-2" />
-        <Amount label="Amount" value={amt.total} onChange={(total) => setAmt({ ...amt, total })} error={show(errors.total)} hint={sure(c?.total) ?? (rows.length && !amt.total ? `The items add up to ${money_(suggested)}` : undefined)} />
+        <Amount currency={t.currency} label="Amount" value={amt.total} onChange={(total) => setAmt({ ...amt, total })} error={show(errors.total)} hint={sure(c?.total) ?? (rows.length && !amt.total ? `The items add up to ${money_(suggested)}` : undefined)} />
         <Text label="Date" type="date" value={t.date} onChange={(date) => up({ date })} error={show(errors.date)} hint={sure(c?.date)} />
         <CategoryPick value={t.categoryId} onChange={(categoryId) => up({ categoryId })} />
         <Field label="Merchant or provider" hint={sure(c?.merchant)}>{(a) => <><input className="control" list="merchants" value={t.merchant} onChange={(e) => up({ merchant: e.target.value })} {...a} /><datalist id="merchants">{merchants.map((m) => <option key={m} value={m} />)}</datalist></>}</Field>
         <Pick label="Payment method" value={t.payMethod} onChange={(payMethod) => up({ payMethod })} options={[["", "Not recorded"], ...[...new Set([...METHODS, t.payMethod].filter(Boolean))].map((m) => [m, m] as const)]} />
         {!isMoneyIn && <Pick label="Payment status" value={t.payStatus} onChange={(v) => up({ payStatus: v as Transaction["payStatus"] })} options={[["paid", "Paid"], ["unpaid", "Not paid yet"], ["partial", "Partly paid"]]} />}
-        {!isMoneyIn && t.payStatus === "partial" && <Amount label="Paid so far" value={amt.paid} onChange={(paid) => setAmt({ ...amt, paid })} error={show(errors.paid)} />}
+        {!isMoneyIn && t.payStatus === "partial" && <Amount currency={t.currency} label="Paid so far" value={amt.paid} onChange={(paid) => setAmt({ ...amt, paid })} error={show(errors.paid)} />}
         {!isMoneyIn && t.payStatus !== "paid" && <Text label="Due date" type="date" value={t.dueDate} onChange={(dueDate) => up({ dueDate })} hint="We remind you 3 days before." />}
       </div>
 
-      {t.currency !== own && <Notice>This record is in {t.currency}. It is saved with your bills, but totals and reports only add up {own}.</Notice>}
+      {t.currency !== own && <Notice>This record is in {symbolOf(t.currency)} ({t.currency}). It is saved with your bills, but totals and reports only add up {symbolOf(own)} ({own}).</Notice>}
       {template && !isMoneyIn && (linked === template.id
         ? <Notice><div className="flex flex-wrap items-center justify-between gap-2"><span>This will be recorded as a payment for <b>{template.title}</b>.</span><Button onClick={() => setNotLinked(true)}>It is something else</Button></div></Notice>
         : <Notice><div className="flex flex-wrap items-center justify-between gap-2"><span>Is this the bill for <b>{template.title}</b>, due {pretty(template.nextDue)}?</span><Button onClick={() => up({ recurringId: template.id })}>Yes, link it</Button></div></Notice>)}
@@ -217,8 +219,8 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
                 </div>
                 <div className="mt-3 grid grid-cols-6 gap-3">
                   <Text wrap="col-span-2" label="Qty" inputMode="decimal" className="num" value={r.qty} onChange={(qty) => setRow(r.id, { qty })} />
-                  <Amount wrap="col-span-2" label="Each" value={r.unitPrice} onChange={(unitPrice) => setRow(r.id, { unitPrice })} />
-                  <Amount wrap="col-span-2" label="Total" value={r.total} onChange={(x) => setRow(r.id, { total: x })} />
+                  <Amount currency={t.currency} wrap="col-span-2" label="Each" value={r.unitPrice} onChange={(unitPrice) => setRow(r.id, { unitPrice })} />
+                  <Amount currency={t.currency} wrap="col-span-2" label="Total" value={r.total} onChange={(x) => setRow(r.id, { total: x })} />
                   <Pick wrap="col-span-3" label="Type" value={r.kind} onChange={(k) => setRow(r.id, { kind: k as ItemKind, ...(k !== "product" && { track: "no" }) })} options={KINDS} />
                   <CategoryPick wrap="col-span-3" value={r.categoryId} onChange={(categoryId) => setRow(r.id, { categoryId })} any="Same as bill" />
                 </div>
@@ -252,10 +254,10 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
       <details open={more} onToggle={(e) => setMore(e.currentTarget.open)}>
         <summary className="flex min-h-11 items-center font-semibold text-blue">More details</summary>
         <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <Amount label="Tax" value={amt.tax} onChange={(x) => setAmt({ ...amt, tax: x })} error={show(errors.extras)} />
-          <Amount label="Discount" value={amt.discount} onChange={(x) => setAmt({ ...amt, discount: x })} />
-          <Amount label="Other charges" value={amt.charges} onChange={(x) => setAmt({ ...amt, charges: x })} />
-          <Amount label="Round off" inputMode="text" value={amt.roundOff} onChange={(x) => setAmt({ ...amt, roundOff: x })} />
+          <Amount currency={t.currency} label="Tax" value={amt.tax} onChange={(x) => setAmt({ ...amt, tax: x })} error={show(errors.extras)} />
+          <Amount currency={t.currency} label="Discount" value={amt.discount} onChange={(x) => setAmt({ ...amt, discount: x })} />
+          <Amount currency={t.currency} label="Other charges" value={amt.charges} onChange={(x) => setAmt({ ...amt, charges: x })} />
+          <Amount currency={t.currency} label="Round off" inputMode="text" value={amt.roundOff} onChange={(x) => setAmt({ ...amt, roundOff: x })} />
         </div>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <Pick label="Type" value={t.type} onChange={(v) => up({ type: v as TxType })} options={TYPES} hint="Refunds and credits are subtracted from spending." />

@@ -52,4 +52,16 @@ export async function readAgain(doc: Doc, language: string, progress: (m: string
   const extraction = await readBill(file, progress, language);
   return commit([{ table: "docs", put: { ...doc, extraction } }]);
 }
+
+/** Read a saved record's bill afresh. The record stays until the new reading is checked and saved. */
+export async function readSavedAgain(doc: Doc, recordId: string, progress: (m: string, f?: number) => void): Promise<string> {
+  const waiting = getState().docs.find((d) => d.replaces === recordId && d.status === "review");
+  if (waiting) return waiting.id;
+  const file = await getFile(doc.id);
+  if (!file) throw new Error("the original is missing on this device");
+  const extraction = await readBill(file, progress);
+  const id = newId();
+  await commit([{ table: "docs", put: { ...doc, id, status: "review", extraction, replaces: recordId, uploadedAt: new Date().toISOString() } }, { table: "files", put: { id, blob: file } }]);
+  return id;
+}
 export { ACCEPT };

@@ -1,11 +1,12 @@
 "use client";
 import { Trash2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DocView } from "@/components/doc-view";
 import { RecordForm } from "@/components/record-form";
 import { Button, Empty, LinkButton, Notice, Page, Pick, say, useBusy } from "@/components/ui";
 import { blankTransaction } from "@/lib/import";
+import { isOldReading } from "@/lib/read";
 import { CURRENCIES } from "@/lib/money";
 import { readAgain } from "@/lib/intake";
 import { commit, deleteDocOps, settingsOf, useDB } from "@/lib/store";
@@ -22,6 +23,22 @@ export default function Review() {
   const [times, setTimes] = useState(0); // a new reading needs a fresh form
   const id = useSearchParams().get("doc");
   const doc = db.docs.find((d) => d.id === id);
+  // A bill that was waiting since before the reader improved is read again, not shown with its old mistakes.
+  const stale = doc?.status === "review" && isOldReading(doc.extraction);
+  const renewed = useRef("");
+  useEffect(() => {
+    if (!stale || !doc || renewed.current === doc.id) return;
+    renewed.current = doc.id;
+    void run(async () => {
+      try {
+        await readAgain(doc, "", (m, f) => setReading(f === undefined ? m : `${m}, ${Math.round(f * 100)}%`));
+        setTimes((n) => n + 1);
+        say("Read again with the improved reader");
+      } finally {
+        setReading("");
+      }
+    });
+  });
   if (!doc || doc.status !== "review") return <Page title="Review a bill"><Empty title="Nothing to review here" action={<LinkButton href="/add" look="main">Add a bill</LinkButton>}>This bill has been saved or removed.</Empty></Page>;
 
   const x = doc.extraction;
@@ -64,8 +81,10 @@ export default function Review() {
           {x && <details className="mt-2"><summary className="flex min-h-11 items-center font-semibold text-blue">Text we read</summary><pre className="max-h-72 overflow-auto rounded-xl bg-wash p-4 text-sm whitespace-pre-wrap">{x.text || "Nothing readable."}</pre></details>}
         </div>
         <div>
+          {doc.replaces && <div className="mb-6"><Notice>This is a new reading of a bill you already saved. Saving it replaces the old record. Discard it to keep the old one.</Notice></div>}
+          {stale && <div className="mb-6"><Notice>{reading || "Reading this bill again with the improved reader."}</Notice></div>}
           {!x && <div className="mb-6"><Notice>We could not read this one, but the original is safe. Fill in what you need.</Notice></div>}
-          <RecordForm key={`${doc.id}-${times}`} initial={initial} extraction={x} docId={doc.id} isNew />
+          {!(stale && reading) && <RecordForm key={`${doc.id}-${times}`} initial={initial} extraction={x} docId={doc.id} isNew />}
         </div>
       </div>
     </Page>

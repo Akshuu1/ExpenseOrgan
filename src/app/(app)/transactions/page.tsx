@@ -62,8 +62,8 @@ export default function Transactions() {
           <Pick label="Payment method" value={f.method} onChange={set("method")} options={[["", "All"], ...methods.map((m) => [m, m] as const)]} />
           <Text label="From" type="date" value={f.from} onChange={set("from")} />
           <Text label="To" type="date" value={f.to} onChange={set("to")} />
-          <Amount label="At least" value={f.min} onChange={set("min")} />
-          <Amount label="At most" value={f.max} onChange={set("max")} placeholder="Any" />
+          <Amount currency={settingsOf(db).currency} label="At least" value={f.min} onChange={set("min")} />
+          <Amount currency={settingsOf(db).currency} label="At most" value={f.max} onChange={set("max")} placeholder="Any" />
           <Pick label="Payment status" value={f.status} onChange={set("status")} options={[["", "All"], ["paid", "Paid"], ["unpaid", "Not paid"], ["partial", "Partly paid"]]} />
         </div>
       )}

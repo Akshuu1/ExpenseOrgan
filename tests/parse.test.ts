@@ -145,6 +145,15 @@ Helpline 08041239911`);
     expect(x).toMatchObject({ total: 0, items: [] });
   });
 
+  it("never takes an operation or approval number for the amount, even with a gap in it", () => {
+    for (const code of ["18840201215602", "18840201 215602", "1884020 1215602", "1 884 020", "188402.01"]) {
+      const x = parseBill(`Shop\nPen  12.00\nInk  8.00\nTotal  20.00\nOperation Num ...: ${code}\nAutorisation Num: A 790652`);
+      expect(x.total).toBe(2000);
+      expect(x.items).toHaveLength(2);
+      expect(parseBill(`Shop\nOpération Num...:  ${code}`)).toMatchObject({ total: 0, items: [] });
+    }
+  });
+
   it("leaves Indian grouping alone", () => {
     expect(parseBill(`Croma\nDate: 01/12/2026\nItem Qty Rate Amount\nLaptop 1 1,23,456 1,23,456\nMouse 1 1,299 1,299\nTotal 1,24,755`).total).toBe(12475500);
   });

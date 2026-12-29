@@ -9,6 +9,10 @@ import { billWords, LANGUAGES, looksEnglish } from "./words";
 export const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp,image/heic,image/heif,.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif";
 export const MAX_MB = 15;
 
+/** Raise this whenever reading gets better, so bills read by an older version are offered a new reading. */
+const READER = 3;
+export const isOldReading = (x: Extraction | null) => !!x && (x.reader ?? 1) < READER;
+
 /** Check the first bytes, not the file name: a renamed file does not get through. */
 export async function sniff(file: Blob): Promise<"pdf" | "jpeg" | "png" | "webp" | "heic" | null> {
   const b = new Uint8Array(await file.slice(0, 16).arrayBuffer());
@@ -267,18 +271,18 @@ async function ocr(pages: (Blob | HTMLCanvasElement)[], progress: Progress, chos
     const foreign = (x: Extraction) => (x.language && x.language !== "en" ? x.language : "");
     const readable = (x: Extraction) => foreign(x) !== "" || looksEnglish(x.text);
     let scripts: string[] = [];
-    if (!chosen && !readable(best)) {
+    if (!chosen && (!readable(best) || best.certainty.total !== "labelled")) {
       message = "Checking which way up it is, and the language";
       progress(message);
       const page = (await pictures("paper"))[0];
       const seen = await look(page);
-      if (!seen.latin) scripts = [...new Set([seen.language, ...OTHER_SCRIPTS])].filter(Boolean);
+      if (!seen.latin && !readable(best)) scripts = [...new Set([seen.language, ...OTHER_SCRIPTS])].filter(Boolean);
       // Receipts are tall. A wide one is probably on its side, whatever the check says.
-      const turns = [...new Set([seen.degrees, ...(page.width > page.height * 1.2 ? [90, 270] : [])])].filter(Boolean);
+      const turns = [...new Set([seen.degrees, ...(page.width > page.height * 1.2 ? [90, 270] : []), ...(readable(best) ? [] : [180])])].filter(Boolean);
       for (const t of turns) {
         degrees = t;
         const turned = await read("paper");
-        if (readable(turned)) {
+        if (readable(turned) && (!readable(best) || trust(turned) > trust(best))) {
           best = turned;
           break;
         }
@@ -319,7 +323,9 @@ async function ocr(pages: (Blob | HTMLCanvasElement)[], progress: Progress, chos
 }
 
 /** `language` is set only when the person picked one; otherwise it is worked out from the bill. */
-export async function readBill(file: Blob, progress: Progress, language = ""): Promise<Extraction> {
+export const readBill = async (file: Blob, progress: Progress, language = ""): Promise<Extraction> => ({ ...(await readFile(file, progress, language)), reader: READER });
+
+async function readFile(file: Blob, progress: Progress, language: string): Promise<Extraction> {
   const type = await sniff(file);
   if (type === "pdf") {
     progress("Opening the PDF");

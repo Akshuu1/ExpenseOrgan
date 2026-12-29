@@ -1,7 +1,7 @@
 import type { State } from "./store";
 import type { Transaction } from "./types";
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\d]/gu, "");
 
 export type Possible = { transaction: Transaction; reason: string };
 

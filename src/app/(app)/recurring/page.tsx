@@ -86,7 +86,7 @@ function Editor({ r, onClose }: { r: Recurring | null; onClose: () => void }) {
     <Dialog title={r ? "Edit recurring bill" : "New recurring bill"} onClose={onClose}>
       <form noValidate className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <Text wrap="sm:col-span-2" label="Name" value={f.title} onChange={(title) => setF({ ...f, title })} error={tried ? err.title : ""} placeholder="Rent, broadband, Netflix" />
-        <Amount label="Expected amount" value={f.amount} onChange={(x) => setF({ ...f, amount: x })} error={tried ? err.amount : ""} />
+        <Amount currency={settingsOf(db).currency} label="Expected amount" value={f.amount} onChange={(x) => setF({ ...f, amount: x })} error={tried ? err.amount : ""} />
         <Text label="Next due" type="date" value={f.nextDue} onChange={(nextDue) => setF({ ...f, nextDue })} error={tried ? err.nextDue : ""} />
         <Pick label="Repeats" value={f.frequency} onChange={(v) => setF({ ...f, frequency: v as Frequency })} options={FREQ} />
         {f.frequency === "custom" && <Text label="Days between" inputMode="numeric" value={f.customDays} onChange={(customDays) => setF({ ...f, customDays })} error={tried ? err.customDays : ""} />}

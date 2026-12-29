@@ -209,7 +209,7 @@ function RepairForm({ db, p, r, onClose }: { db: State; p: Product; r?: Repair; 
       <Text wrap="sm:col-span-2" label="Problem" value={f.problem} onChange={up("problem")} placeholder="Not cooling" />
       <Text wrap="sm:col-span-2" label="What was done" value={f.work} onChange={up("work")} placeholder="Gas refilled" />
       <Text label="Parts replaced" value={f.parts} onChange={up("parts")} />
-      {!f.transactionId && <Amount label="Cost" value={cost} onChange={setCost} hint="Added to your spending once." />}
+      {!f.transactionId && <Amount currency={settingsOf(db).currency} label="Cost" value={cost} onChange={setCost} hint="Added to your spending once." />}
       <Pick wrap="sm:col-span-2" label="Bill already recorded?" value={f.transactionId} onChange={up("transactionId")} options={[["", "No"], ...bills.map((t) => [t.id, `${pretty(t.date)}, ${t.title}, ${money(t.total, t.currency)}`] as const)]} />
     </Small>
   );
@@ -240,7 +240,7 @@ function DoneForm({ db, p, x, onClose }: { db: State; p: Product; x: Maintenance
       return c ? [...c.ops, { table: "maintenance", put: { ...x, nextDue: next, history: [...x.history, { date, note: note.trim(), transactionId: c.id }] } }] : "The cost should be a number.";
     }}>
       <Text label="Done on" type="date" value={date} max={today()} onChange={setDate} hint={next ? `Next one: ${pretty(next)}` : undefined} />
-      <Amount label="Cost" value={cost} onChange={setCost} hint="Added to your spending once." />
+      <Amount currency={settingsOf(db).currency} label="Cost" value={cost} onChange={setCost} hint="Added to your spending once." />
       <Text wrap="sm:col-span-2" label="Note" value={note} onChange={setNote} />
     </Small>
   );

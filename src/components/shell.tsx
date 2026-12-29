@@ -34,6 +34,22 @@ export function Shell({ children }: { children: ReactNode }) {
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") navigator.serviceWorker.register(`${BASE}/sw.js`).catch(() => {});
   }, []);
 
+  // An installed app can stay open for days. When someone comes back to it, move to the newest version,
+  // but never while they are in the middle of adding or editing something.
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "production" || /\/(add|review|edit|import)/.test(path)) return;
+    const check = async () => {
+      if (document.visibilityState !== "visible" || document.querySelector("dialog[open]")) return;
+      const now = await fetch(`${BASE}/version.json`, { cache: "no-store" }).then((r) => r.json()).catch(() => null);
+      const key = `tried-${now?.build}`;
+      if (!now?.build || now.build === process.env.NEXT_PUBLIC_BUILD || sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "1"); // once only, so a half-finished deploy cannot cause a loop
+      location.reload();
+    };
+    document.addEventListener("visibilitychange", check);
+    return () => document.removeEventListener("visibilitychange", check);
+  }, [path]);
+
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-paper focus:px-4 focus:py-3">Skip to content</a>

@@ -1,14 +1,16 @@
 "use client";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, RefreshCw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { DocView } from "@/components/doc-view";
 import { KINDS, TYPES } from "@/components/record-form";
-import { Button, Dialog, Empty, LinkButton, Page, say, Section, Tag, useBusy } from "@/components/ui";
+import { Button, Dialog, Empty, LinkButton, Notice, Page, say, Section, Tag, useBusy } from "@/components/ui";
 import { categoryName, groupOf } from "@/lib/categories";
 import { pretty, relative } from "@/lib/dates";
+import { readSavedAgain } from "@/lib/intake";
 import { money } from "@/lib/money";
+import { isOldReading } from "@/lib/read";
 import { owed } from "@/lib/reports";
 import { allCategories, commit, deleteBillAndMadeOps, deleteTransactionOps, madeByBill, useDB, type Op } from "@/lib/store";
 
@@ -17,6 +19,7 @@ export default function ViewTransaction() {
   const router = useRouter();
   const [busy, run] = useBusy();
   const [asking, setAsking] = useState(false);
+  const [reading, setReading] = useState("");
   const q = useSearchParams();
   const id = q.get("id");
   const t = db.transactions.find((x) => x.id === id);
@@ -37,6 +40,14 @@ export default function ViewTransaction() {
   const made = madeByBill(db, t.id);
   const alsoMade = [...made.products.map((p) => `${p.name} in Products`), ...made.recurring.map((r) => `${r.title} in Recurring`)];
   const remove = (ops: Op[]) => run(async () => { const undo = await commit(ops); router.replace("/transactions"); say(docs.length ? "Record and its original deleted" : "Record deleted", undo); });
+  const read = docs.find((d) => d.extraction); // the bill this record was read from
+  const again = () => run(async () => {
+    try {
+      router.push(`/review?doc=${await readSavedAgain(read!, t.id, (m, f) => setReading(f === undefined ? m : `${m}, ${Math.round(f * 100)}%`))}`);
+    } finally {
+      setReading("");
+    }
+  });
   const facts: [string, React.ReactNode][] = ([
     ["Type", TYPES.find(([v]) => v === t.type)![1]],
     ["Category", categoryName(cats, t.categoryId) + (group.id !== t.categoryId ? ` in ${group.name}` : "")],
@@ -64,6 +75,8 @@ export default function ViewTransaction() {
           <Button disabled={busy} onClick={() => remove(deleteTransactionOps(db, t.id))}>Delete only the bill</Button>
         </div>
       </Dialog>}
+      {read && isOldReading(read.extraction) && <div className="mb-6"><Notice>This bill was read by an older version that made more mistakes. Read it again and compare. Nothing changes until you save.</Notice></div>}
+      {read && <div className="mb-6 flex flex-wrap items-center gap-3"><Button disabled={busy} onClick={again}><RefreshCw size={18} aria-hidden />Read the bill again</Button><span role="status" className="text-soft">{reading}</span></div>}
       <div className="grid items-start gap-9 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div>
           <div className={`torn rounded-t-2xl bg-pink px-6 pt-6 text-on-pink ${q.has("new") ? "printing" : ""}`}>

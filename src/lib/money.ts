@@ -4,8 +4,17 @@ export const CURRENCIES = [
   "MAD", "MXN", "MYR", "NGN", "NOK", "NPR", "NZD", "OMR", "PEN", "PHP", "PKR", "PLN", "QAR", "RON", "RUB", "SAR", "SEK", "THB", "TRY", "TWD", "UAH", "VND", "ZAR",
 ];
 const names = new Intl.DisplayNames("en", { type: "currency" });
-/** For pickers: [["INR", "INR, Indian Rupee"], ...] */
-export const CURRENCY_CHOICES = CURRENCIES.map((c) => [c, `${c}, ${names.of(c)}`] as const);
+const format = (currency: string, currencyDisplay: "symbol" | "narrowSymbol", digits: Intl.NumberFormatOptions = {}) =>
+  new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", { style: "currency", currency, currencyDisplay, ...digits });
+const symbolIn = (f: Intl.NumberFormat) => f.formatToParts(0).find((p) => p.type === "currency")!.value;
+/** "CA$" is clearer than "$", but "zł" is clearer than "PLN": use the short sign only when the usual one is just the code. */
+const display = new Map(CURRENCIES.map((c) => [c, symbolIn(format(c, "symbol")) === c ? "narrowSymbol" : "symbol"] as const));
+/** These would show a bare "$", which reads as US dollars. */
+const DOLLARS: Record<string, string> = { SGD: "S$", ARS: "AR$", CLP: "CL$", COP: "CO$" };
+/** "₹", "€", "zł". A few currencies, such as AED, are written with their code. */
+export const symbolOf = (currency: string) => DOLLARS[currency] ?? symbolIn(format(currency, display.get(currency) ?? "symbol"));
+/** For pickers: [["INR", "₹ Indian Rupee (INR)"], ...] */
+export const CURRENCY_CHOICES = CURRENCIES.map((c) => [c, symbolOf(c) === c ? `${c} ${names.of(c)}` : `${symbolOf(c)} ${names.of(c)} (${c})`] as const);
 
 /** Turn what someone typed or a bill printed ("₹1,23,456.50") into paise. NaN if it is not a number. */
 export function toPaise(text: string | number): number {
@@ -23,12 +32,10 @@ export function toInput(paise: number): string {
 }
 
 export function money(paise: number, currency = "INR", whole = false): string {
-  return new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", {
-    style: "currency",
-    currency,
+  return format(currency, display.get(currency) ?? "symbol", {
     minimumFractionDigits: whole || paise % 100 === 0 ? 0 : 2,
     maximumFractionDigits: whole ? 0 : 2,
-  }).format(paise / 100);
+  }).format(paise / 100).replace("$", (s) => (DOLLARS[currency] ? DOLLARS[currency] : s));
 }
 
 /** Split an amount in proportion to weights so the parts always add back to the exact total. */

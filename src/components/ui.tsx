@@ -3,6 +3,7 @@ import { cx } from "@/lib/cx";
 import { X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
+import { symbolOf } from "@/lib/money";
 import { allCategories, getFile, useDB } from "@/lib/store";
 
 export { cx };
@@ -56,7 +57,20 @@ type TextProps = Omit<ComponentProps<"input">, "onChange" | "value"> & { label: 
 export function Text({ label, hint, error, wrap, onChange, className, ...p }: TextProps) {
   return <Field label={label} hint={hint} error={error} className={wrap}>{(a) => <input className={cx("control", className)} onChange={(e) => onChange(e.target.value)} {...p} {...a} />}</Field>;
 }
-export const Amount = (p: TextProps) => <Text inputMode="decimal" autoComplete="off" placeholder="0" {...p} className="num" />;
+/** A money box with its currency sign inside. */
+export function Amount({ label, hint, error, wrap, onChange, currency, ...p }: TextProps & { currency: string }) {
+  const sign = symbolOf(currency);
+  return (
+    <Field label={label} hint={hint} error={error} className={wrap}>
+      {(a) => (
+        <div className="relative">
+          <span aria-hidden className="num pointer-events-none absolute inset-y-0 left-3 flex items-center text-soft">{sign}</span>
+          <input inputMode="decimal" autoComplete="off" placeholder="0" className="control num" style={{ paddingLeft: `calc(${sign.length}ch + 1.25rem)` }} onChange={(e) => onChange(e.target.value)} {...p} {...a} />
+        </div>
+      )}
+    </Field>
+  );
+}
 
 export function Area({ label, value, onChange, hint, wrap }: { label: string; value: string; onChange: (v: string) => void; hint?: string; wrap?: string }) {
   return <Field label={label} hint={hint} className={wrap}>{(a) => <textarea rows={2} className="control" value={value} onChange={(e) => onChange(e.target.value)} {...a} />}</Field>;
