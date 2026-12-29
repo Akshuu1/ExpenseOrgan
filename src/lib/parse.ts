@@ -297,8 +297,8 @@ function tableRow(raw: string, hasHsn: boolean, decimals: boolean): Omit<Extract
  * Handwritten bills: the names cannot be read, but the numbers prove themselves. Rows where quantity x rate = amount,
  * whose amounts add up to a number printed below them, are the bill. "4 l 196" may be read as "4196", so try the cuts.
  */
-function rowsByNumbers(lines: string[]): { items: { qty: number; price: number; total: number }[]; total: number } | null {
-  const items: { qty: number; price: number; total: number }[] = [];
+function rowsByNumbers(lines: string[]): { items: { name: string; qty: number; price: number; total: number }[]; total: number } | null {
+  const items: { name: string; qty: number; price: number; total: number }[] = [];
   let sum = 0;
   for (const l of lines) {
     if (REFERENCE.test(l) || findDate(l)) continue;
@@ -308,7 +308,9 @@ function rowsByNumbers(lines: string[]): { items: { qty: number; price: number; 
     const pairs = n.slice(0, -1).flatMap((a, i, all) => [...all.slice(i + 1).map((b) => [a, b]), ...String(a).split("").slice(1).map((_, k) => [Number(String(a).slice(0, k + 1)), Number(String(a).slice(k + 1))])]);
     const hit = end > 9 && pairs.find(([a, b]) => a > 0 && b > 1 && Math.abs(a * b - end) < 0.01);
     if (!hit) continue;
-    items.push({ qty: hit[0], price: Math.round(hit[1] * 100), total: Math.round(end * 100) });
+    // The name is what stands before the numbers, less the serial number.
+    const name = l.replace(/^\s*\d{1,3}[.)]?\s+(?=\D)/, "").split(/\s{2,}\d/)[0].trim();
+    items.push({ name: (name.match(/\p{L}/gu)?.length ?? 0) > 2 ? name : "", qty: hit[0], price: Math.round(hit[1] * 100), total: Math.round(end * 100) });
     sum += end;
   }
   return null;
@@ -563,8 +565,11 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
   }
 
   // Nothing with a name and a label: see whether the numbers alone make a bill.
-  const bare = !isUtility && (!items.length || items.every((i) => i.check || i.qty === 1)) && !summary.some((l) => (STRONG_TOTAL.test(l) || TOTAL.test(l)) && !SUBTOTAL.test(l) && lastAmount(l)) ? rowsByNumbers(lines) : null;
-  if (bare) items.splice(0, items.length, ...bare.items.map((i, n) => ({ description: `Item ${n + 1} (name not clear)`, kind: "other" as const, categoryId: bill.categoryId || UNSORTED, qty: i.qty, unit: "", unitPrice: i.price, total: i.total, serial: "", warrantyMonths: 0, check: false })));
+  const labelled = summary.filter((l) => (STRONG_TOTAL.test(l) || TOTAL.test(l)) && !SUBTOTAL.test(l)).map((l) => lastAmount(l) ?? 0).filter(Boolean);
+  const proven = isUtility ? null : rowsByNumbers(lines);
+  // With a labelled total, the numbers win only when they reach it and the rows read so far do not.
+  const bare = proven && (labelled.length ? labelled.includes(proven.total) && proven.items.length > items.length && items.reduce((a, i) => a + i.total, 0) !== proven.total : !items.length || items.every((i) => i.check || i.qty === 1)) ? proven : null;
+  if (bare) items.splice(0, items.length, ...bare.items.map((i, n) => ({ description: i.name || `Item ${n + 1} (name not clear)`, kind: "other" as const, categoryId: bill.categoryId || UNSORTED, qty: i.qty, unit: "", unitPrice: i.price, total: i.total, serial: "", warrantyMonths: 0, check: false })));
 
   // --- does it add up? ---
   const charges = summary.filter((l) => FEE.test(l) && !TAX.test(l)).reduce((a, l) => a + (amountAfter(l, FEE) ?? 0), 0);
@@ -611,7 +616,7 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
   if (guessed && currency) issues.push(`The currency is not printed clearly. ${currency} is our guess from the language, so please check it.`);
   if (!currency && language !== "en") issues.push("The currency was not clear, so your main one is filled in. Please check it.");
   if (language !== "en" && subtotal && total && subtotal !== total && Math.abs(subtotal - discount + tax + roundOff + charges - total) > 5) subtotal = 0; // a row of the tax table, not a subtotal
-  if (bare) issues.push("The item names could not be read, but the numbers were: each quantity times its rate, and the total, are right. Please type in the names.");
+  if (bare?.items.some((i) => !i.name)) issues.push("Some item names could not be read, but the numbers were: each quantity times its rate, and the total, are right. Please type in the names.");
   if (!merchant.value) issues.push("The shop or provider name was not clear.");
   if (!date) issues.push("No date was found.");
   if (!total) issues.push("No total was found. Please type it in.");

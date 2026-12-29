@@ -2,7 +2,7 @@
 import type { Worker, WorkerOptions } from "tesseract.js";
 import { BASE } from "./brand";
 import { INDIAN, readNames, readUnsure } from "./names";
-import { cutOut, type Piece, readPieces, rowsOf } from "./paddle";
+import { cutOut, type Piece, readHindi, readPieces, rowsOf } from "./paddle";
 import { parseBill, trust } from "./parse";
 import type { Extraction } from "./types";
 import { billWords, LANGUAGES, looksEnglish } from "./words";
@@ -13,7 +13,7 @@ export const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp,image/hei
 export const MAX_MB = 15;
 
 /** Raise this whenever reading gets better, so bills read by an older version are offered a new reading. */
-const READER = 7;
+const READER = 8;
 export const isOldReading = (x: Extraction | null) => !!x && (x.reader ?? 1) < READER;
 
 /** Check the first bytes, not the file name: a renamed file does not get through. */
@@ -433,7 +433,7 @@ const TESSERACT_ONLY = new Set(["ko", "ar", "he", "th", "ru", "el"]);
 async function paddle(pages: (Blob | HTMLCanvasElement)[], progress: Progress, chosen: string): Promise<{ x: Extraction; sure: number }> {
   const texts: string[] = [];
   const doubtful: string[] = [];
-  let weight = 0, sureness = 0, unread = false;
+  let weight = 0, sureness = 0, unread = false, shop = "";
   for (const [at, page] of pages.entries()) {
     const img = page instanceof Blob ? await createImageBitmap(page, { imageOrientation: "from-image" }) : page;
     const by = Math.min(1, 3000 / Math.max(img.width, img.height));
@@ -465,16 +465,32 @@ async function paddle(pages: (Blob | HTMLCanvasElement)[], progress: Progress, c
     const enough = chosen ? INDIAN.includes(chosen) : unsure.length > 0;
     if (enough && unsure.length) {
       progress("Reading the words in Indian scripts");
-      const script = chosen || (await look(canvas)).language; // one script on the page: no need to try all eight
-      const names = await readUnsure(unsure.map((p) => cutOut(canvas, p, 64, 12)), async (model) => {
+      // Hindi first: its own small network is quick and reads even some handwriting.
+      const hindi = chosen && chosen !== "hi" ? [] : await readHindi(canvas, unsure, (f) => progress("Getting the Hindi reader ready, only needed once", f)).catch(() => []);
+      const letters = (s = "") => s.match(/[\u0900-\u097f]/g)?.length ?? 0;
+      const sure = unsure.map((_, i) => hindi[i]?.sure >= 0.9 && letters(hindi[i].text) > 1);
+      const isHindi = chosen === "hi" || sure.filter(Boolean).length > 1;
+      unsure.forEach((p, i) => { if (sure[i]) [p.text, p.sure] = [hindi[i].text, 1]; });
+      // On a Hindi bill the shop's name is the biggest print at the top, not simply the first line.
+      const top = pieces.filter((p) => p.y < canvas.height * 0.35 && !/\d/.test(p.text) && p.text.length > 3).sort((a, b) => b.h - a.h);
+      if (!at && isHindi && top[0]?.h > (top[1]?.h ?? 0) * 1.2) shop = top[0].text;
+      // The rest goes to the models of all Indian scripts.
+      const rest = unsure.filter((_, i) => !sure[i]);
+      const script = chosen || (rest.length ? (await look(canvas)).language : ""); // one script on the page: no need to try all eight
+      const names = await readUnsure(rest.map((p) => cutOut(canvas, p, 64, 12)), async (model) => {
         const { PSM } = await import("tesseract.js");
         const w = await engine(model);
         await w.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE });
         return w;
       }, INDIAN.includes(script) ? script : "").catch(() => []);
-      unsure.forEach((p, i) => {
+      rest.forEach((p, i) => {
+        const maybe = hindi[unsure.indexOf(p)];
         if (names[i]) [p.text, p.sure] = [names[i], 1];
-        else if (/\p{L}{3}/u.test(p.text)) doubtful.push(p.text);
+        else if (isHindi && maybe?.sure >= 0.65 && letters(maybe.text) > 2) {
+          // Probably right, perhaps a letter off. Better than an empty box, as long as we say so.
+          [p.text, p.sure] = [maybe.text, 0.8];
+          doubtful.push(maybe.text);
+        } else if (/\p{L}{3}/u.test(p.text)) doubtful.push(p.text);
       });
     }
     unread ||= pieces.some((p) => !p.text && p.w > p.h * 1.5);
@@ -483,6 +499,7 @@ async function paddle(pages: (Blob | HTMLCanvasElement)[], progress: Progress, c
     texts.push(rowsOf(pieces.filter((p) => p.text && (p.sure >= NOISE || /\d/.test(p.text)))).map((r) => r.text).join("\n"));
   }
   const x = parseBill(texts.join("\n"), "ocr", chosen);
+  if (shop) Object.assign(x, { merchant: shop, certainty: { ...x.certainty, merchant: "guess" } });
   // A shop name in letters nobody could read is worse than an empty box.
   const native = /[\u0900-\u0d7f]/.test(x.merchant);
   if (x.merchant && !native && (doubtful.some((w) => x.merchant.toLowerCase().includes(w.toLowerCase())) || sureness < weight * 0.8)) {

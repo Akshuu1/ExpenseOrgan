@@ -31,6 +31,11 @@ describe("handwritten bills", () => {
     expect(x.issues.join()).toMatch(/names could not be read/);
     expect(parseBill("168  400  67200\n65  600  39000\n106985").total).toBe(0);
   });
+  it("keeps the names that could be read, and asks for the one that could not", () => {
+    const x = parseBill("23ABCDE1234F1Z5\nलेबर पेमेंट  168  400  67200\n2  मिस्त्री    65  600  39000\n817 922    4196  784\nयोग    106984\nकुल योग-  106984");
+    expect(x.items.map((i) => [i.description, i.qty, i.unitPrice / 100, i.total / 100])).toEqual([["लेबर पेमेंट", 168, 400, 67200], ["मिस्त्री", 65, 600, 39000], ["Item 3 (name not clear)", 4, 196, 784]]);
+    expect(x.issues.join()).toMatch(/Some item names could not be read/);
+  });
 });
 
 describe("PaddleOCR helpers", () => {

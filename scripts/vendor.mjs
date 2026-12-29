@@ -14,5 +14,5 @@ for (const m of models) cpSync(`node_modules/@tesseract.js-data/${m}/4.0.0_best_
 writeFileSync("public/version.json", JSON.stringify({ build: Date.now().toString(36) }));
 // The AI models that read a bill (PaddleOCR), and the engine that runs them in the browser.
 mkdirSync("public/vendor/onnx", { recursive: true });
-for (const f of ["find-text.onnx", "read-letters.onnx", "letters.txt"]) cpSync(`models/${f}`, `public/vendor/paddle/${f}`);
+for (const f of ["find-text.onnx", "read-letters.onnx", "letters.txt", "read-hindi.onnx", "letters-hindi.txt"]) cpSync(`models/${f}`, `public/vendor/paddle/${f}`);
 for (const f of ["ort-wasm-simd-threaded.wasm", "ort-wasm-simd-threaded.mjs"]) cpSync(`node_modules/onnxruntime-web/dist/${f}`, `public/vendor/onnx/${f}`);

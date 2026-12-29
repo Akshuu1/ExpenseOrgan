@@ -13,6 +13,27 @@ export type Piece = Rect & { text: string; sure: number };
 const assets = (p: string) => new URL(`${BASE}/vendor/${p}`, location.href).href;
 let loaded: Promise<{ ort: typeof import("onnxruntime-web/wasm"); find: InferenceSession; read: InferenceSession; letters: string[] }> | undefined;
 
+/** Download files of the reader, reporting how much of all of them is here. */
+function downloader(progress: (fraction: number) => void) {
+  const sizes = new Map<string, [number, number]>();
+  return async (name: string) => {
+    const res = await fetch(assets(`paddle/${name}`));
+    if (!res.ok || !res.body) throw new Error(`Could not load ${name}`);
+    const all = Number(res.headers.get("content-length")) || 0;
+    const parts: Uint8Array<ArrayBuffer>[] = [];
+    let got = 0;
+    const from = res.body.getReader();
+    for (let r = await from.read(); !r.done; r = await from.read()) {
+      parts.push(r.value);
+      got += r.value.length;
+      sizes.set(name, [got, Math.max(all, got)]);
+      const [a, b] = [...sizes.values()].reduce(([x, y], [p, q]) => [x + p, y + q], [0, 0]);
+      if (b > 0) progress(a / b);
+    }
+    return new Uint8Array(await new Blob(parts).arrayBuffer());
+  };
+}
+
 /** Load once and keep. If it fails, for example with no internet on the first visit, the next bill tries again. */
 function load(progress: (fraction: number) => void) {
   loaded ??= (async () => {
@@ -21,30 +42,29 @@ function load(progress: (fraction: number) => void) {
     // Several threads need a page that is isolated from other sites; vercel.json asks the browser for that.
     ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, Math.max(1, Math.floor((navigator.hardwareConcurrency || 2) / 2))) : 1;
     ort.env.wasm.proxy = true; // work in the background, so the page never freezes
-    const sizes = new Map<string, [number, number]>();
-    const get = async (name: string) => {
-      const res = await fetch(assets(`paddle/${name}`));
-      if (!res.ok || !res.body) throw new Error(`Could not load ${name}`);
-      const all = Number(res.headers.get("content-length")) || 0;
-      const parts: Uint8Array<ArrayBuffer>[] = [];
-      let got = 0;
-      const from = res.body.getReader();
-      for (let r = await from.read(); !r.done; r = await from.read()) {
-        parts.push(r.value);
-        got += r.value.length;
-        sizes.set(name, [got, Math.max(all, got)]);
-        const [a, b] = [...sizes.values()].reduce(([x, y], [p, q]) => [x + p, y + q], [0, 0]);
-        if (b > 0) progress(a / b);
-      }
-      return new Uint8Array(await new Blob(parts).arrayBuffer());
-    };
+    const get = downloader(progress);
     const [a, b, letters] = await Promise.all([get("find-text.onnx"), get("read-letters.onnx"), get("letters.txt")]);
     const find = await ort.InferenceSession.create(a);
     const read = await ort.InferenceSession.create(b);
-    return { ort, find, read, letters: ["", ...new TextDecoder().decode(letters).split("\n"), " "] };
+    return { ort, find, read, letters: alphabet(letters) };
   })();
   loaded.catch(() => { loaded = undefined; });
   return loaded;
+}
+
+const alphabet = (file: Uint8Array) => ["", ...new TextDecoder().decode(file).split("\n"), " "];
+
+let hindi: Promise<{ read: InferenceSession; letters: string[] }> | undefined;
+/** A third network, 8 MB, that knows Hindi and Marathi. Downloaded only when a bill has words the main one cannot read. */
+function loadHindi(progress: (fraction: number) => void) {
+  hindi ??= (async () => {
+    const { ort } = await load(progress);
+    const get = downloader(progress);
+    const [a, letters] = await Promise.all([get("read-hindi.onnx"), get("letters-hindi.txt")]);
+    return { read: await ort.InferenceSession.create(a), letters: alphabet(letters) };
+  })();
+  hindi.catch(() => { hindi = undefined; });
+  return hindi;
 }
 
 /** Colours as the networks were trained to see them: blue, green, red, from -1 to 1, one layer after another. */
@@ -153,6 +173,35 @@ export function cutOut(source: HTMLCanvasElement, b: Rect, height: number, edge 
   return strip;
 }
 
+async function readStrip(ort: typeof import("onnxruntime-web/wasm"), read: InferenceSession, letters: string[], strip: HTMLCanvasElement): Promise<{ text: string; sure: number }> {
+  const result = await read.run({ [read.inputNames[0]]: new ort.Tensor("float32", tensorOf(strip), [1, 3, HEIGHT, strip.width]) });
+  const { data, dims } = result[read.outputNames[0]];
+  const chances = data as Float32Array;
+  const [steps, size] = [dims[1], dims[2]];
+  // One guess per narrow slice. The same letter twice in a row is one letter, and 0 is "nothing here".
+  let text = "", total = 0, count = 0, before = 0;
+  for (let t = 0; t < steps; t++) {
+    let top = 0;
+    for (let k = 1; k < size; k++) if (chances[t * size + k] > chances[t * size + top]) top = k;
+    if (top && top !== before) {
+      text += letters[top] ?? "";
+      total += chances[t * size + top];
+      count++;
+    }
+    before = top;
+  }
+  return { text: text.trim(), sure: text.trim() ? total / count : 0 };
+}
+
+/** Read pieces again with the Hindi network. */
+export async function readHindi(source: HTMLCanvasElement, pieces: Rect[], progress: (fraction: number) => void): Promise<{ text: string; sure: number }[]> {
+  const { ort } = await load(progress);
+  const { read, letters } = await loadHindi(progress);
+  const out: { text: string; sure: number }[] = [];
+  for (const b of pieces) out.push(await readStrip(ort, read, letters, cutOut(source, b, HEIGHT)));
+  return out;
+}
+
 /** Every piece of text on the picture, or `sideways` when most of it runs up the page and it needs a turn first. */
 export async function readPieces(source: HTMLCanvasElement, progress: (stage: "load" | "read", fraction: number) => void): Promise<{ pieces: Piece[]; sideways: boolean }> {
   const { ort, find, read, letters } = await load((f) => progress("load", f));
@@ -172,25 +221,9 @@ export async function readPieces(source: HTMLCanvasElement, progress: (stage: "l
   for (const [n, b] of boxes.entries()) {
     const tall = b.h > b.w * 1.5; // a word printed up the side; nothing on a bill that matters is
     if (tall) continue;
-    const strip = cutOut(source, b, HEIGHT);
-    const result = await read.run({ [read.inputNames[0]]: new ort.Tensor("float32", tensorOf(strip), [1, 3, HEIGHT, strip.width]) });
-    const { data, dims } = result[read.outputNames[0]];
-    const chances = data as Float32Array;
-    const [steps, size] = [dims[1], dims[2]];
-    // One guess per narrow slice. The same letter twice in a row is one letter, and 0 is "nothing here".
-    let text = "", total = 0, count = 0, before = 0;
-    for (let t = 0; t < steps; t++) {
-      let top = 0;
-      for (let k = 1; k < size; k++) if (chances[t * size + k] > chances[t * size + top]) top = k;
-      if (top && top !== before) {
-        text += letters[top] ?? "";
-        total += chances[t * size + top];
-        count++;
-      }
-      before = top;
-    }
+    const { text, sure } = await readStrip(ort, read, letters, cutOut(source, b, HEIGHT));
     // Ink the network finds no letter in is kept too: it is often a Tamil or Bengali word.
-    out.push({ ...b, text: fixDigits(text.trim()), sure: text.trim() ? total / count : 0 });
+    out.push({ ...b, text: fixDigits(text), sure });
     progress("read", (n + 1) / boxes.length);
   }
   return { pieces: out, sideways: false };
