@@ -1,5 +1,7 @@
 "use client";
+import type { Worker, WorkerOptions } from "tesseract.js";
 import { BASE } from "./brand";
+import { INDIAN, readNames } from "./names";
 import { parseBill, trust } from "./parse";
 import type { Extraction } from "./types";
 import { billWords, LANGUAGES, looksEnglish } from "./words";
@@ -10,7 +12,7 @@ export const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp,image/hei
 export const MAX_MB = 15;
 
 /** Raise this whenever reading gets better, so bills read by an older version are offered a new reading. */
-const READER = 5;
+const READER = 6;
 export const isOldReading = (x: Extraction | null) => !!x && (x.reader ?? 1) < READER;
 
 /** Check the first bytes, not the file name: a renamed file does not get through. */
@@ -134,7 +136,9 @@ function cutPaper(c: HTMLCanvasElement): HTMLCanvasElement {
   };
   const cols = new Float32Array(w), rows = new Float32Array(h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (v[y * w + x] > split) cols[x]++;
-  const [x0, x1] = band(cols, h * 0.5);
+  // Measured against the paper, not the photo: on a short bill, half the photo is more than the paper
+  // has beside its first letters, and "Toothpaste" lost its T.
+  const [x0, x1] = band(cols, Math.min(h * 0.5, cols.reduce((a, b) => Math.max(a, b), 0) * 0.6));
   for (let y = 0; y < h; y++) for (let x = x0; x < x1; x++) if (v[y * w + x] > split) rows[y]++;
   const [y0, y1] = band(rows, (x1 - x0) * 0.35);
   if (x1 - x0 < w * 0.2 || y1 - y0 < h * 0.2) return c; // no clear sheet of paper: keep everything
@@ -199,6 +203,14 @@ function turn(c: HTMLCanvasElement, degrees: number): HTMLCanvasElement {
 
 const paths = () => ({ workerPath: assets("vendor/tesseract/worker.min.js"), corePath: assets("vendor/tesseract"), langPath: assets("vendor/tesseract") });
 
+/** Start a reader. When a model cannot be downloaded, createWorker never answers; only its errorHandler hears about it. */
+async function engine(model: string, options: Partial<WorkerOptions> = {}, mode = 1): Promise<Worker> {
+  const { createWorker } = await import("tesseract.js");
+  return new Promise((ok, no) => {
+    createWorker(model, mode, { ...paths(), ...options, errorHandler: (e) => no(new Error(`The reader could not start: ${e}`)) }).then(ok, no);
+  });
+}
+
 const SCRIPT_LANGUAGE: Record<string, string> = {
   Arabic: "ar", Bengali: "bn", Cyrillic: "ru", Devanagari: "hi", Gujarati: "gu", Gurmukhi: "pa", Greek: "el", Han: "zh", HanS: "zh", HanT: "zh", Hangul: "ko", Hebrew: "he",
   Japanese: "ja", Hiragana: "ja", Katakana: "ja", Kannada: "kn", Korean: "ko", Malayalam: "ml", Tamil: "ta", Telugu: "te", Thai: "th",
@@ -206,9 +218,9 @@ const SCRIPT_LANGUAGE: Record<string, string> = {
 
 /** Which way up is the photo, and what kind of letters are on it? A good guess, but short bills can fool it. */
 async function look(page: HTMLCanvasElement): Promise<{ degrees: number; language: string; latin: boolean }> {
-  const { createWorker } = await import("tesseract.js");
-  const worker = await createWorker("osd", 0, { ...paths(), legacyCore: true, legacyLang: true });
+  let worker: Worker | undefined;
   try {
+    worker = await engine("osd", { legacyCore: true, legacyLang: true }, 0);
     const { data } = await worker.detect(page);
     return {
       degrees: data.orientation_degrees ?? 0,
@@ -216,9 +228,9 @@ async function look(page: HTMLCanvasElement): Promise<{ degrees: number; languag
       latin: data.script === "Latin" && (data.script_confidence ?? 0) > 5,
     };
   } catch {
-    return { degrees: 0, language: "", latin: false }; // too little text to tell
+    return { degrees: 0, language: "", latin: false }; // too little text to tell, or no internet for this model
   } finally {
-    await worker.terminate();
+    await worker?.terminate();
   }
 }
 
@@ -233,7 +245,7 @@ const OTHER_SCRIPTS = ["hi", "zh", "th", "ar", "ko", "ja", "ta", "gu", "bn", "te
  * model, the right way up or a different clean-up, and keep the best.
  */
 async function ocr(pages: (Blob | HTMLCanvasElement)[], progress: Progress, chosen = ""): Promise<Extraction> {
-  const { createWorker, PSM } = await import("tesseract.js");
+  const { PSM } = await import("tesseract.js");
   let at = 0;
   let message = "Reading the text";
   let language = chosen;
@@ -246,24 +258,62 @@ async function ocr(pages: (Blob | HTMLCanvasElement)[], progress: Progress, chos
     return digitsFirst.has(id) ? `eng+${own}` : `${own}+eng`;
   };
   const pictures = async (style: Look) => (await Promise.all(pages.map((p) => prepare(p, style)))).map((c) => (degrees ? turn(c, degrees) : c));
-  const start = (id: string) => createWorker(models(id), 1, {
-    ...paths(),
-    logger: (m) => m.status === "recognizing text" && progress(message, (at + m.progress) / pages.length),
-  });
+  const start = (id: string) => engine(models(id), { logger: (m) => { if (m.status === "recognizing text") progress(message, (at + m.progress) / pages.length); } });
   let worker = await start(language);
   // A fresh engine each time. Switching languages inside one again and again corrupts its memory.
-  const change = async (id: string) => {
+  const change = async (id: string): Promise<boolean> => {
     await worker.terminate();
-    worker = await start(id);
+    try {
+      worker = await start(id);
+      return true;
+    } catch {
+      language = ""; // no internet, most likely: the English model is already here and reads the numbers
+      worker = await start("");
+      return false;
+    }
   };
+  const seen = new WeakMap<Extraction, Parameters<typeof readNames>[0]>();
   const read = async (style: Look) => {
     const canvases = await pictures(style);
     await worker.setParameters({ tessedit_pageseg_mode: style === "paper" ? PSM.SINGLE_BLOCK : PSM.SINGLE_COLUMN, preserve_interword_spaces: "1" });
-    const out: string[] = [];
+    const out: Parameters<typeof readNames>[0] = [];
     for (at = 0; at < canvases.length; at++) {
-      out.push((await worker.recognize(canvases[at], { rotateAuto: true })).data.text);
+      const { data } = await worker.recognize(canvases[at], { rotateAuto: true }, { text: true, blocks: true });
+      out.push({ canvas: canvases[at], text: data.text, lines: (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines)) });
     }
-    return parseBill(out.join("\n"), "ocr", language);
+    const x = parseBill(out.map((p) => p.text).join("\n"), "ocr", language);
+    seen.set(x, out);
+    return x;
+  };
+  /** The same slight turn the reader made, without reading again, so its positions fit. */
+  const straighten = async (c: HTMLCanvasElement) => {
+    const { data } = await worker.recognize(c, { rotateAuto: true }, { text: false, imageColor: true });
+    const img = new Image();
+    img.src = data.imageColor!;
+    await img.decode();
+    const flat = document.createElement("canvas");
+    flat.width = img.width;
+    flat.height = img.height;
+    flat.getContext("2d")!.drawImage(img, 0, 0);
+    return flat;
+  };
+  /** Item names in an Indian script on a bill that is otherwise English. */
+  const withNames = async (x: Extraction): Promise<Extraction> => {
+    const pages = seen.get(x);
+    if (!pages || !x.items.length && !x.total || (x.language && x.language !== "en" && !INDIAN.includes(x.language))) return x;
+    const names = await readNames(pages, straighten, async (model) => {
+      const w = await engine(model);
+      await w.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE });
+      return w;
+    }, () => {
+      message = "Reading the item names in their own language";
+      progress(message);
+    }).catch(() => null); // the bill itself was read; never lose it over a name
+    if (!names) return x;
+    const own = names.found ? parseBill(names.text, "ocr", x.language) : x;
+    const kept = own.total === x.total || trust(own) > trust(x) ? own : x; // names must never change the money
+    const unclear = names.unclear.some((w) => kept.items.some((i) => i.description.includes(w)));
+    return unclear || (names.found && kept === x) ? { ...kept, issues: [...kept.issues, "Some item names were not clear. Please compare them with the bill."] } : kept;
   };
   const better = (a: Extraction, b: Extraction) => (trust(b) > trust(a) ? b : a);
   try {
@@ -295,7 +345,7 @@ async function ocr(pages: (Blob | HTMLCanvasElement)[], progress: Progress, chos
         message = `Trying other languages, ${i + 1} of ${scripts.length}`;
         progress(message);
         language = id;
-        await change(id);
+        if (!(await change(id))) continue;
         const own = await read("paper");
         if (billWords(own.text, id) < 2) continue;
         [best, found] = [own, id];
@@ -309,14 +359,15 @@ async function ocr(pages: (Blob | HTMLCanvasElement)[], progress: Progress, chos
       language = found;
       message = `Reading it in ${LANGUAGES[found].name}`;
       progress(message);
-      await change(found);
-      const own = await read("paper");
-      // Its own model gets names and accents right, so it wins a tie.
-      best = trust(own) >= trust(best) - 0.5 ? own : best;
+      if (await change(found)) {
+        const own = await read("paper");
+        // Its own model gets names and accents right, so it wins a tie.
+        best = trust(own) >= trust(best) - 0.5 ? own : best;
+      }
     }
-    if (trust(best) >= 3) return best;
+    if (trust(best) >= 3) return await withNames(best);
     message = "Checking it a second way";
-    return better(best, await read("whole"));
+    return await withNames(better(best, await read("whole")));
   } finally {
     await worker.terminate();
   }
