@@ -1,9 +1,10 @@
-import { Check, Search } from "lucide-react";
+import { ArrowRight, Bell, CalendarClock, ChartColumn, Check, House, LockKeyhole, Plus, Receipt, Refrigerator, Search, Settings, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ProductArt } from "@/components/art";
 import { CategoryBadge } from "@/components/category-badge";
 import { Logo } from "@/components/shell";
+import { StartBar } from "@/components/start-bar";
 import { BRAND } from "@/lib/brand";
 
 const FAQ = [
@@ -15,167 +16,188 @@ const FAQ = [
   ["Can my family share it?", "Not yet. Shared households need accounts, and they are the next big step."],
 ];
 
+/** One made-up month, used in the phone and in the bars below it, so the two always agree. */
+const MONTH: [string, string, number][] = [["Home & living", "home-living", 22000], ["Shopping & fashion", "shopping-fashion", 4880], ["Bills & utilities", "bills-utilities", 2333], ["Grocery & household", "grocery-household", 2140], ["Food & dining", "food-dining", 1640]];
+const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+const SPENT = rupees(MONTH.reduce((a, [, , n]) => a + n, 0));
+
+const WRAP = "mx-auto max-w-6xl px-4 sm:px-8";
+const H2 = "text-[2rem] leading-[1.1] sm:text-5xl";
+
 export default function Landing() {
   return (
-    <>
-      <div className="on-field overflow-hidden bg-field text-on-field">
-        <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
-          <Logo />
-          <Link href="/home" className="btn border border-current hover:bg-on-field hover:text-field">Open app</Link>
-        </header>
-        <main className="mx-auto grid max-w-6xl items-center gap-x-10 gap-y-14 px-5 pt-10 pb-20 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.02fr)] lg:pt-14 lg:pb-28">
+    <div className="overflow-x-clip bg-canvas [--logo-line:var(--canvas)]">
+      <header className={`${WRAP} flex items-center justify-between py-3 sm:py-5`}>
+        <span className="text-blue"><Logo /></span>
+        <Link href="/home" className="btn btn-soft">Open app</Link>
+      </header>
+
+      <main>
+        <section className={`${WRAP} grid items-center gap-x-12 gap-y-9 pt-5 sm:pt-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:pt-6`}>
           <div>
-            <h1 className="text-[clamp(2.6rem,6vw,4.4rem)] leading-[1.02] font-extrabold">Everything you spend, purchase and own. Organised in one place.</h1>
-            <p className="mt-6 max-w-[46ch] text-xl text-field-soft">Store bills, track expenses, manage purchases and keep product histories, without searching through scattered documents.</p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/home" className="btn min-h-13 bg-yellow px-6 text-lg text-on-yellow hover:bg-on-field hover:text-field">Get started</Link>
-              <a href="#how" className="btn min-h-13 border border-current px-6 text-lg hover:bg-on-field hover:text-field">See how it works</a>
+            <h1 className="text-[clamp(2.05rem,9.6vw,3.25rem)] leading-[1.06] font-extrabold lg:text-[3.9rem]">Everything you spend, purchase and own. Organised in one place.</h1>
+            <p className="mt-4 max-w-[46ch] text-lg text-soft sm:mt-6 sm:text-xl">Store bills, track expenses, manage purchases and keep product histories, without searching through scattered documents.</p>
+            <div data-start className="mt-6 flex flex-col gap-x-3 gap-y-1 sm:mt-8 sm:flex-row">
+              <Link href="/home" className="btn btn-main min-h-13 px-6 text-lg">Get started<ArrowRight size={20} aria-hidden /></Link>
+              <a href="#how" className="btn btn-text min-h-12 px-5 text-lg">See how it works</a>
             </div>
           </div>
-          <CopySet />
-        </main>
-      </div>
+          <Hero />
+        </section>
 
-      <Kinds />
+        <Kinds />
 
-      <section id="how" className="mx-auto max-w-6xl scroll-mt-6 px-5 py-20 sm:px-8 sm:py-28">
-        <h2 className="max-w-[18ch] text-4xl sm:text-6xl">Upload it. Check it. Done.</h2>
-        <div className="mt-12 grid gap-x-6 gap-y-12 lg:grid-cols-6">
-          <Step className="lg:col-span-3" title="Upload any bill" text="A PDF from email, a photo of a paper receipt, or a bill shared from WhatsApp on Android.">
-            <div className="grid h-72 place-items-center overflow-hidden rounded-2xl bg-field">
-              <div className="relative h-56 w-44 -rotate-3 overflow-hidden rounded-md bg-[#fff] p-4 text-[#14152b]">
+        <section id="how" className={`${WRAP} scroll-mt-4 pt-16 sm:pt-28`}>
+          <h2 className={H2}>Upload it. Check it. Done.</h2>
+          <div className="mt-6 grid gap-4 sm:mt-10 sm:gap-5 lg:grid-cols-2">
+            <Step title="Upload any bill" text="A PDF from email, a photo of a paper receipt, or a bill shared from WhatsApp on Android." look="bg-sky">
+              <div className="relative mx-auto -mb-6 w-48 -rotate-3 overflow-hidden rounded-t-md bg-[#fff] p-4 text-[#14152b] shadow-[0_14px_30px_-12px_rgb(20_21_43/0.35)]">
                 <p className="font-bold">Spice Garden</p><p className="text-sm text-[#575970]">Table 7, 2 Dec</p>
-                <div className="num mt-3 space-y-2 border-t border-dashed border-current pt-3 text-sm">{[["Paneer masala", "560"], ["Lime soda", "180"], ["Service", "37"], ["Tax", "39"]].map(([x, y]) => <p key={x} className="flex justify-between"><span>{x}</span><span>{y}</span></p>)}</div>
-                <p className="num mt-3 flex justify-between font-extrabold"><span>Total</span><span>₹816</span></p>
+                <div className="num mt-3 space-y-1.5 border-t border-dashed border-current pt-3 text-sm">{[["Paneer masala", "560"], ["Lime soda", "180"], ["Service", "37"], ["Tax", "39"]].map(([x, y]) => <p key={x} className="flex justify-between"><span>{x}</span><span>{y}</span></p>)}</div>
+                <p className="num mt-3 flex justify-between pb-5 font-extrabold"><span>Total</span><span>₹816</span></p>
                 <div className="scan absolute inset-x-0 h-1 bg-[#2336d9] shadow-[0_-16px_24px_8px_rgb(35_54_217/0.25)]" />
               </div>
-            </div>
-          </Step>
-          <Step className="lg:col-span-3" title="Check what was read" text="Shop, date, total and every item, side by side with the original. Anything unsure is marked.">
-            <div className="flex h-72 flex-col justify-center gap-3 overflow-hidden rounded-2xl bg-pink px-6 sm:px-10">
-              {[["Merchant", "Spice Garden"], ["Date", "2 December"], ["Total", "₹816"]].map(([l, v], i) => (
-                <div key={l} className="flex items-center justify-between gap-3 rounded-xl bg-paper px-4 py-3 text-ink"><span className="text-soft">{l}</span><b className="num flex items-center gap-2">{v}{i === 0 ? <span className="rounded-full bg-yellow px-2.5 text-sm text-on-yellow">Check this</span> : <Check size={20} className="text-green" aria-hidden />}</b></div>
-              ))}
-            </div>
-          </Step>
-          <Step className="lg:col-span-6" wide title="Find it in seconds" text="Type it the way you would say it. Months, amounts, shops, invoice numbers and single items all work.">
-            <div className="flex h-full min-h-72 flex-col justify-center gap-3 overflow-hidden rounded-2xl bg-yellow p-6 sm:px-10">
-              <div className="flex min-h-14 items-center gap-3 rounded-xl bg-paper px-4 text-lg text-ink"><Search size={22} className="shrink-0 text-soft" aria-hidden /><span>Electricity bills from October</span></div>
-              <div className="flex items-center gap-3 rounded-xl bg-paper px-4 py-3 text-ink"><CategoryBadge id="bills-utilities" /><span className="flex-1"><b className="block">Electricity bill</b><span className="text-soft">5 Oct, BESCOM</span></span><b className="num">₹1,545</b></div>
-            </div>
-          </Step>
-        </div>
-      </section>
+            </Step>
+            <Step title="Check what was read" text="Shop, date, total and every item, side by side with the original. Anything unsure is marked." look="bg-rose">
+              <div className="divide-y divide-line rounded-2xl bg-paper text-ink">
+                {[["Merchant", "Spice Garden"], ["Date", "2 December"], ["Total", "₹816"]].map(([l, v], i) => (
+                  <div key={l} className="flex min-h-13 items-center justify-between gap-3 px-4"><span className="text-soft">{l}</span><b className="num flex items-center gap-2 text-right">{v}{i === 0 ? <span className="shrink-0 rounded-full bg-sun px-2.5 text-sm whitespace-nowrap text-on-sun">Check this</span> : <Check size={20} className="text-green" />}</b></div>
+                ))}
+              </div>
+            </Step>
+            <Step wide title="Find it in seconds" text="Type it the way you would say it. Months, amounts, shops, invoice numbers and single items all work." look="bg-sun">
+              <div className="space-y-2.5">
+                <div className="flex min-h-13 items-center gap-3 rounded-2xl bg-paper px-4 text-ink"><Search size={20} className="shrink-0 text-soft" /><span>Electricity bills from October</span></div>
+                <div className="flex items-center gap-3 rounded-2xl bg-paper px-4 py-3 text-ink"><CategoryBadge id="bills-utilities" /><span className="flex-1"><b className="block">Electricity bill</b><span className="text-soft">5 Oct, BESCOM</span></span><b className="num">₹1,545</b></div>
+              </div>
+            </Step>
+          </div>
+        </section>
 
-      <section className="overflow-hidden bg-pink text-on-pink">
-        <div className="mx-auto grid max-w-6xl items-center gap-x-14 gap-y-12 px-5 py-20 sm:px-8 sm:py-28 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <section className={`${WRAP} pt-16 sm:pt-28`}>
+          <div className="grid items-center gap-x-14 gap-y-8 rounded-3xl bg-rose px-5 py-9 text-on-rose sm:p-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+            <div>
+              <h2 className={H2}>A fridge gets a history. A sandwich does not.</h2>
+              <p className="mt-4 max-w-[52ch] sm:mt-6 sm:text-lg">Most bills are just spending: dinner, fuel, electricity. They are saved, sorted and counted, and that is all.</p>
+              <p className="mt-3 max-w-[52ch] sm:text-lg">Products on a bill go to your Products by themselves; untick any you do not want. Each one gets its own page with the bill, warranty, repairs and what it has cost you so far.</p>
+            </div>
+            <div className="grid grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)] items-center gap-3 sm:grid-cols-2 sm:gap-6">
+              <ProductArt categoryId="refrigerators" className="w-[210%] max-w-none -translate-x-[26%] sm:w-[165%] sm:-translate-x-[20%]" />
+              <ol className="relative space-y-5 border-l-2 border-current pl-6">
+                {[["14 Nov 2025", "Bought for ₹26,990"], ["2 May 2026", "Gas refill, ₹2,800"], ["14 Oct 2026", "Warranty ends in 30 days"], ["Today", "₹29,790 so far"]].map(([d, w], i) => (
+                  <li key={d} className="relative"><span className={`absolute top-1.5 -left-[2.05rem] size-4 rounded-full border-2 border-current ${i === 2 ? "bg-yellow" : "bg-rose"}`} /><span>{d}</span><b className="num block leading-snug sm:text-lg">{w}</b></li>
+                ))}
+              </ol>
+            </div>
+          </div>
+        </section>
+
+        <section className={`${WRAP} grid items-center gap-x-14 gap-y-7 pt-16 sm:pt-28 lg:grid-cols-2`}>
           <div>
-            <h2 className="text-4xl sm:text-6xl">A fridge gets a history. A sandwich does not.</h2>
-            <p className="mt-6 max-w-[52ch] text-lg">Most bills are just spending: dinner, fuel, electricity. They are saved, sorted and counted, and that is all.</p>
-            <p className="mt-4 max-w-[52ch] text-lg">Products on a bill go to your Products by themselves; untick any you do not want. Each one gets its own page with the bill, warranty, repairs and what it has cost you so far.</p>
+            <h2 className={H2}>See the month without doing the sums</h2>
+            <p className="mt-4 max-w-[62ch] text-soft sm:mt-5 sm:text-lg">Spending by category, shop, month and payment method. One supermarket bill with vegetables and a T-shirt is split between the two. Refunds are taken off. Rent and subscriptions show up before they are due, and nothing is marked paid until you say so. Export to PDF, Excel or CSV.</p>
           </div>
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] items-center gap-4 sm:gap-8">
-            <ProductArt categoryId="refrigerators" className="w-[175%] max-w-none -translate-x-[21%]" />
-            <ol className="relative space-y-6 border-l-2 border-current pl-6">
-              {[["14 Nov 2025", "Bought for ₹26,990"], ["2 May 2026", "Gas refill, ₹2,800"], ["14 Oct 2026", "Warranty ends in 30 days"], ["Today", "₹29,790 so far"]].map(([d, w], i) => (
-                <li key={d} className="relative"><span className={`absolute top-1.5 -left-[2.05rem] size-4 rounded-full border-2 border-current ${i === 2 ? "bg-yellow" : "bg-pink"}`} /><span>{d}</span><b className="num block text-lg leading-snug">{w}</b></li>
+          <figure className="panel p-5 sm:p-7">
+            <figcaption className="flex items-baseline justify-between gap-3"><span className="text-soft">A sample month</span><b className="num text-2xl font-extrabold">{SPENT}</b></figcaption>
+            <ul className="num mt-5 space-y-4">
+              {MONTH.map(([n, id, v]) => (
+                <li key={n} className="flex items-center gap-3.5"><CategoryBadge id={id} /><span className="min-w-0 flex-1"><span className="flex justify-between gap-3"><b className="font-semibold">{n}</b><span>{rupees(v)}</span></span><span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-wash"><span className="block h-full rounded-full bg-blue" style={{ width: `${(v / MONTH[0][2]) * 100}%` }} /></span></span></li>
               ))}
-            </ol>
+            </ul>
+          </figure>
+        </section>
+
+        <section className={`${WRAP} pt-16 sm:pt-28`}>
+          <div className="grid gap-x-14 gap-y-5 rounded-3xl bg-mint px-5 py-9 text-on-mint sm:p-12 lg:grid-cols-2">
+            <div>
+              <LockKeyhole size={34} aria-hidden />
+              <h2 className={`${H2} mt-4`}>Your bills stay with you</h2>
+            </div>
+            <div className="space-y-3 sm:space-y-4 sm:text-lg">
+              <p>A bill can show your address, your medicines and your habits. So {BRAND} reads it on your device and keeps it there. No upload, no account, no tracking.</p>
+              <p>You can take everything out as a backup file, or delete it all, whenever you like.</p>
+              <p><Link href="/privacy" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">Read the privacy page</Link></p>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section className="mx-auto grid max-w-6xl items-end gap-x-16 gap-y-12 px-5 py-20 sm:px-8 sm:py-28 lg:grid-cols-2">
-        <div>
-          <h2 className="max-w-[20ch] text-4xl sm:text-6xl">See the month without doing the sums</h2>
-          <p className="mt-5 max-w-[62ch] text-lg text-soft">Spending by category, shop, month and payment method. One supermarket bill with vegetables and a T-shirt is split between the two. Refunds are taken off. Rent and subscriptions show up before they are due, and nothing is marked paid until you say so. Export to PDF, Excel or CSV.</p>
-        </div>
-        <figure>
-          <ul className="num space-y-4">
-            {[["Home & living", "home-living", 22000], ["Shopping & fashion", "shopping-fashion", 4880], ["Grocery & household", "grocery-household", 2140], ["Bills & utilities", "bills-utilities", 2333], ["Food & dining", "food-dining", 1640]].sort((a, b) => Number(b[2]) - Number(a[2])).map(([n, id, v]) => (
-              <li key={n} className="flex items-center gap-4"><CategoryBadge id={String(id)} /><span className="flex-1"><span className="flex justify-between text-lg"><b className="font-semibold">{n}</b><span>₹{Number(v).toLocaleString("en-IN")}</span></span><span className="mt-1 block h-4 rounded-r-[4px] bg-blue" style={{ width: `${(Number(v) / 22000) * 100}%` }} /></span></li>
-            ))}
-          </ul>
-          <figcaption className="mt-4 text-soft">A sample month</figcaption>
-        </figure>
-      </section>
-
-      <section className="bg-yellow text-on-yellow">
-        <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 sm:px-8 sm:py-24 lg:grid-cols-2">
-          <h2 className="text-4xl sm:text-6xl">Your bills stay with you</h2>
-          <div className="space-y-5 text-lg">
-            <p>A bill can show your address, your medicines and your habits. So {BRAND} reads it on your device and keeps it there. No upload, no account, no tracking.</p>
-            <p>You can take everything out as a backup file, or delete it all, whenever you like.</p>
-            <p><Link href="/privacy" className="font-semibold underline underline-offset-4">Read the privacy page</Link></p>
+        <section className={`${WRAP} grid items-start gap-x-14 gap-y-14 pt-16 pb-16 sm:pt-28 sm:pb-28 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]`}>
+          <div>
+            <h2 className={H2}>Pricing</h2>
+            <p className="mt-4 text-lg font-semibold">Free while we test it. Everything on this page is included.</p>
+            <p className="mt-2 text-soft sm:text-lg">A paid plan may come later for syncing and family sharing. Your own data on your own device will not be locked behind it.</p>
+            <div data-start className="mt-6"><Link href="/home" className="btn btn-main min-h-13 px-6 text-lg max-sm:w-full">Get started<ArrowRight size={20} aria-hidden /></Link></div>
           </div>
-        </div>
-      </section>
+          <div>
+            <h2 className={H2}>Questions</h2>
+            <div className="panel mt-5 divide-y divide-line px-5">{FAQ.map(([q, a]) => <details key={q} className="group"><summary className="flex min-h-15 list-none items-center justify-between gap-4 py-3 font-semibold sm:text-lg [&::-webkit-details-marker]:hidden">{q}<Plus size={20} className="shrink-0 text-soft transition-transform duration-200 group-open:rotate-45" aria-hidden /></summary><p className="max-w-[62ch] pb-5 text-soft">{a}</p></details>)}</div>
+          </div>
+        </section>
+      </main>
 
-      <section className="mx-auto grid max-w-6xl gap-14 px-5 py-20 sm:px-8 sm:py-28 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <div>
-          <h2 className="text-4xl">Pricing</h2>
-          <p className="mt-4 text-lg">Free while we test it. Everything on this page is included.</p>
-          <p className="mt-3 text-lg text-soft">A paid plan may come later for syncing and family sharing. Your own data on your own device will not be locked behind it.</p>
-          <Link href="/home" className="btn btn-main mt-7 min-h-13 px-6 text-lg">Get started</Link>
-        </div>
-        <div>
-          <h2 className="text-4xl">Questions</h2>
-          <div className="rows mt-4">{FAQ.map(([q, a]) => <details key={q}><summary className="flex min-h-14 items-center text-lg font-semibold">{q}</summary><p className="max-w-[62ch] pb-5 text-lg text-soft">{a}</p></details>)}</div>
-        </div>
-      </section>
-      <footer className="on-field bg-field text-on-field"><div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-8 sm:px-8"><Logo /><p className="text-field-soft">Every bill deserves a record.</p><Link href="/privacy" className="inline-flex min-h-11 items-center underline underline-offset-4">Privacy</Link></div></footer>
-    </>
+      <footer className="border-t border-line max-sm:pb-24">
+        <div className={`${WRAP} flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-6`}><span className="text-blue"><Logo /></span><p className="text-soft max-sm:order-last max-sm:w-full">Every bill deserves a record.</p><Link href="/privacy" className="link inline-flex min-h-11 items-center">Privacy</Link></div>
+      </footer>
+      <StartBar />
+    </div>
   );
 }
 
-/** One bill, three copies, like a carbon-copy bill book: the record, the product, the reminder. */
-function CopySet() {
+/** The paper bill on one side, the app it turns into on the other. */
+function Hero() {
   return (
-    <div className="copies relative mx-auto h-[31rem] w-full max-w-[33rem]" role="img" aria-label="One fridge invoice becomes three records: the bill, a product page with total cost, and a warranty reminder">
-      <div className="copy-c absolute right-0 bottom-0 w-[62%] rounded-lg bg-[#ffe55c] p-5 text-[#3a3000] shadow-[0_18px_40px_rgb(8_12_60/0.35)]">
-        <p className="mt-24 text-lg font-bold">Warranty ends in 30 days</p>
-        <p>Refrigerator 253L, Samsung</p>
-      </div>
-      <div className="copy-b absolute top-[34%] right-0 w-[64%] rounded-lg bg-[#ffcfe0] p-5 text-[#4a0a26] shadow-[0_18px_40px_rgb(8_12_60/0.35)]">
-        <div className="ml-[36%]"><p className="text-lg font-bold">Refrigerator 253L</p><p>Cost so far</p><p className="num text-2xl font-extrabold">₹29,790</p></div>
-        <div className="mt-3 mb-2 ml-[36%] space-y-1 border-t border-dashed border-current pt-3 text-[0.95rem]"><p>Bought 14 Nov</p><p>Gas refill, ₹2,800</p></div>
-      </div>
-      <div className="copy-a torn absolute top-0 left-0 w-[58%] rounded-t-lg bg-[#fff] p-5 text-[#14152b]">
-        <p className="text-lg font-bold">Sharma Electronics</p>
-        <p className="text-[#575970]">Invoice SE/0471</p>
-        <div className="num mt-4 space-y-2 border-t border-dashed border-current pt-4 text-[0.95rem]">
-          {[["Refrigerator", "26,990"], ["Extension board × 2", "900"], ["Installation", "500"], ["Delivery", "300"]].map(([a, b]) => <p key={a} className="flex justify-between gap-2"><span>{a}</span><span>{b}</span></p>)}
+    <div role="img" aria-label="A paper fridge invoice next to the app, which shows the month's spending, an unpaid electricity bill and a warranty about to end" className="relative h-[27rem] overflow-hidden rounded-3xl bg-field bg-linear-to-br from-[#2b3fe6] to-[#1b29b0] shadow-[0_24px_40px_-28px_#2336d9] sm:h-[30rem] lg:h-[35rem] dark:from-[#2a39c8] dark:to-[#161f78]">
+      <div className="absolute top-7 right-4 w-[15.5rem] rounded-t-[2.25rem] border-[6px] border-b-0 border-[#14152b] bg-canvas px-3 pt-4 pb-40 text-ink shadow-[0_24px_50px_-12px_rgb(8_12_60/0.6)] sm:right-12 sm:w-[18rem] lg:right-6 lg:w-[19rem]">
+        <div className="flex items-center justify-between px-1 text-blue"><Logo className="text-base" /><span className="flex gap-2.5 text-soft"><CalendarClock size={17} /><Settings size={17} /></span></div>
+        <div className="mt-3 rounded-2xl bg-field p-3.5 text-on-field">
+          <p className="text-sm text-field-soft">Spent this month</p>
+          <p className="num text-[1.75rem] leading-tight font-extrabold [font-stretch:112%]">{SPENT}</p>
+          <div className="mt-3 flex h-14 items-end gap-1">{[100, 6, 12, 5, 18, 8, 30, 10, 14, 6, 22, 9].map((h, i) => <span key={i} className={`grow-y flex-1 rounded-t-[3px] ${i ? "bg-on-field" : "bg-yellow"}`} style={{ height: `${h}%`, animationDelay: `${0.35 + i * 0.03}s` }} />)}</div>
         </div>
-        <p className="num mt-4 flex items-baseline justify-between border-t border-dashed border-current pt-3 font-bold"><span>Total</span><span className="text-2xl font-extrabold">₹28,690</span></p>
+        <div className="panel mt-3 px-3 pt-2.5 pb-1">
+          <p className="text-sm font-bold">Needs attention</p>
+          {[[Receipt, "Electricity bill", "Unpaid bill in 2 days"], [ShieldCheck, "Refrigerator 253L", "Warranty ends in 30 days"], [Bell, "House rent", "Expected in 3 days"]].map(([Icon, a, b]) => { const I = Icon as typeof Bell; return <div key={String(a)} className="flex items-center gap-2.5 py-2"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-sun text-on-sun"><I size={16} /></span><span className="min-w-0 text-[0.8125rem] leading-tight"><b className="block">{String(a)}</b><span className="text-soft">{String(b)}</span></span></div>; })}
+        </div>
+      </div>
+      <div className="absolute inset-x-0 bottom-0 flex justify-end pr-4 sm:pr-12 lg:pr-6">
+        <div className="flex w-[15.5rem] items-center justify-around border-x-[6px] border-t border-x-[#14152b] border-t-line bg-paper py-2.5 text-soft sm:w-[18rem] lg:w-[19rem]"><House size={20} className="text-blue" /><Receipt size={20} /><span className="grid size-9 place-items-center rounded-xl bg-blue text-on-blue"><Plus size={20} /></span><Refrigerator size={20} /><ChartColumn size={20} /></div>
+      </div>
+      <div className="paper-in absolute bottom-3 left-2.5 drop-shadow-[0_14px_18px_rgb(8_12_60/0.4)] sm:bottom-8 sm:left-8 lg:left-4">
+        <div className="torn w-[9.25rem] rounded-t-md bg-[#fff] px-3.5 pt-3.5 text-[0.8125rem] text-[#14152b] sm:w-48 sm:px-5 sm:text-[0.9375rem]">
+          <p className="font-bold">Sharma Electronics</p>
+          <p className="text-[#575970]">Invoice SE/0471</p>
+          <div className="num mt-2.5 space-y-1 border-t border-dashed border-current pt-2.5">{[["Refrigerator", "26,990"], ["Board × 2", "900"], ["Installation", "500"], ["Delivery", "300"]].map(([a, b]) => <p key={a} className="flex justify-between gap-2"><span>{a}</span><span>{b}</span></p>)}</div>
+          <p className="num mt-2.5 flex items-baseline justify-between border-t border-dashed border-current pt-2 font-bold"><span>Total</span><span className="text-lg font-extrabold">₹28,690</span></p>
+        </div>
       </div>
     </div>
   );
 }
 
-function Step({ title, text, children, className, wide }: { title: string; text: string; children: ReactNode; className: string; wide?: boolean }) {
+function Step({ title, text, children, wide, look }: { title: string; text: string; children: ReactNode; wide?: boolean; look: string }) {
   return (
-    <div className={`${className} ${wide ? "grid gap-6 lg:grid-cols-2 lg:items-center" : ""}`}>
-      <div aria-hidden className={wide ? "lg:order-2" : ""}>{children}</div>
-      <div className={wide ? "lg:pr-10" : "mt-5"}><h3 className="text-2xl sm:text-3xl">{title}</h3><p className="mt-2 max-w-[48ch] text-lg text-soft">{text}</p></div>
+    <div className={`panel flex flex-col overflow-hidden ${wide ? "lg:col-span-2 lg:grid lg:grid-cols-2 lg:items-center" : ""}`}>
+      <div className="p-5 sm:p-7"><h3 className="text-xl sm:text-2xl">{title}</h3><p className="mt-1.5 max-w-[48ch] text-soft sm:text-lg">{text}</p></div>
+      <div aria-hidden className={`mt-auto flex flex-col justify-center overflow-hidden px-5 py-6 sm:min-h-72 sm:px-10 ${look}`}>{children}</div>
     </div>
   );
 }
 
 const BILLS = [
-  ["Dinner", "Spice Garden", "816", "bg-pink text-on-pink", "-rotate-3"], ["Electricity", "BESCOM", "1,390", "bg-yellow text-on-yellow", "rotate-2"], ["Jeans and shirts", "Zara", "6,470", "bg-sky text-on-sky", "-rotate-1"],
-  ["Medicines", "City Pharmacy", "342", "bg-pink text-on-pink", "rotate-3"], ["Washing machine", "Croma", "24,990", "bg-yellow text-on-yellow", "-rotate-2"], ["Broadband", "ACT Fibernet", "943", "bg-sky text-on-sky", "rotate-1"], ["Car service", "Sri Motors", "4,200", "bg-pink text-on-pink", "-rotate-3"],
+  ["Dinner", "Spice Garden", "816", "bg-rose text-on-rose"], ["Electricity", "BESCOM", "1,390", "bg-sun text-on-sun"], ["Jeans and shirts", "Zara", "6,470", "bg-sky text-on-sky"],
+  ["Medicines", "City Pharmacy", "342", "bg-mint text-on-mint"], ["Washing machine", "Croma", "24,990", "bg-lilac text-on-lilac"], ["Broadband", "ACT Fibernet", "943", "bg-sun text-on-sun"], ["Car service", "Sri Motors", "4,200", "bg-sky text-on-sky"],
 ] as const;
-/** The point of the product in one row: every kind of bill belongs here. */
+/** The point of the product in one row: every kind of bill belongs here. Swipes on a phone. */
 function Kinds() {
   return (
-    <div role="img" aria-label="Bills for dinner, electricity, clothes, medicines, a washing machine, broadband and a car service" className="overflow-hidden pt-12 sm:pt-16">
-      <div className="flex justify-center gap-4 px-4 sm:gap-6">
-        {BILLS.map(([what, who, sum, look, tilt]) => (
-          <div key={what} className={`torn w-44 shrink-0 rounded-t-lg px-4 pt-4 transition-transform duration-300 hover:-translate-y-2 ${look} ${tilt}`}>
-            <p className="truncate text-sm">{who}</p><p className="mt-1 h-12 leading-tight font-bold">{what}</p><p className="num mt-3 border-t border-dashed border-current pt-2 text-xl font-extrabold">₹{sum}</p>
-          </div>
+    <div className="quiet-scroll mt-8 snap-x scroll-px-4 overflow-x-auto pt-2 sm:mt-14" tabIndex={0} role="group" aria-label="Examples of bills you can keep">
+      <ul className="mx-auto flex w-max gap-3 px-4 sm:gap-4 sm:px-8">
+        {BILLS.map(([what, who, sum, look]) => (
+          <li key={what} className={`torn w-36 shrink-0 snap-start rounded-t-xl px-4 pt-4 lg:w-[8.85rem] ${look}`}>
+            <p className="truncate text-sm">{who}</p><p className="mt-0.5 h-11 leading-tight font-bold">{what}</p><p className="num mt-2 border-t border-dashed border-current pt-2 text-lg font-extrabold">₹{sum}</p>
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   );
 }
