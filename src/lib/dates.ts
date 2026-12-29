@@ -47,6 +47,12 @@ export const endOfMonth = (d: string) => addDays(addMonths(startOfMonth(d), 1), 
 /** Monday of that week. */
 export const startOfWeek = (d: string) => addDays(d, -((utc(d).getUTCDay() + 6) % 7));
 
+/** The latest three times this day ("05-31") has come round, newest first. 29 February skips to leap years. */
+export function lastTimes(dayMonth: string, now = today()): string[] {
+  const [m, d] = dayMonth.split("-").map(Number);
+  return Array.from({ length: 12 }, (_, i) => makeDate(+now.slice(0, 4) - i, m, d)).filter((x) => x && x <= now).slice(0, 3);
+}
+
 export function pretty(date: string, now = today()): string {
   if (!date) return "";
   const [y, m, d] = date.split("-").map(Number);

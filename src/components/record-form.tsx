@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { classifyItem, isKept, isMonthly } from "@/lib/categories";
-import { addDays, addMonths, daysBetween, nextOccurrence, pretty, today } from "@/lib/dates";
+import { addDays, addMonths, daysBetween, lastTimes, nextOccurrence, pretty, today } from "@/lib/dates";
 import { findDuplicates, findOriginal, findRepaired, isMoneyIn as comesBack, waitingRefunds } from "@/lib/duplicates";
 import { ACCEPT, attachOps } from "@/lib/intake";
 import { CURRENCY_CHOICES, money, symbolOf, toInput, toPaise } from "@/lib/money";
@@ -34,12 +34,12 @@ const serialCount = (x: string) => x.split(",").filter((c) => c.trim()).length;
 const zero = (n: number) => (Number.isNaN(n) ? 0 : n);
 
 /** A misread name, put right with one tap. Never changed without asking. */
-function DidYouMean({ names = [], onPick }: { names?: string[]; onPick: (name: string) => void }) {
+function DidYouMean({ ask = "Did you mean", names = [], onPick }: { ask?: string; names?: string[]; onPick: (name: string) => void }) {
   if (!names.length) return null;
   return (
-    <div role="group" aria-label="Spelling suggestions" className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm">
-      <span className="text-soft">Did you mean</span>
-      {names.map((n) => <button key={n} type="button" lang="hi" onClick={() => onPick(n)} className="min-h-11 rounded-full border border-line px-4 text-base font-semibold text-blue hover:border-blue">{n}</button>)}
+    <div role="group" aria-label={ask} className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm">
+      <span className="text-soft">{ask}</span>
+      {names.map((n) => <button key={n} type="button" onClick={() => onPick(n)} className="min-h-11 rounded-full border border-line px-4 text-base font-semibold text-blue hover:border-blue">{n}</button>)}
     </div>
   );
 }
@@ -284,7 +284,10 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
         <Amount currency={t.currency} label="Amount" value={amt.total} onChange={(total) => setAmt({ ...amt, total })} error={show(errors.total)} hint={sure(c?.total) ?? (rows.length && !amt.total ? `The items add up to ${money_(suggested)}` : undefined)} />
         <Pick label="Type" value={t.type} onChange={(v) => up({ type: v as TxType })} options={TYPES} hint={isMoneyIn ? "Taken off your spending." : undefined} />
         {isMoneyIn && <Pick label="Refund for" value={t.refundOf} onChange={(refundOf) => { up({ refundOf }); setRefundIsRight(false); }} options={[["", "Not linked"], ...db.transactions.filter((x) => x.type === "purchase" || x.type === "expense").sort((a, b) => b.date.localeCompare(a.date)).slice(0, 200).map((x) => [x.id, `${pretty(x.date)}, ${x.title}, ${money(x.total, x.currency)}`] as const)]} />}
-        <Text label="Date" type="date" value={t.date} onChange={(date) => up({ date })} error={show(errors.date)} hint={t.date > addDays(today(), 1) ? "This date is in the future. Please check it." : extraction?.engine === "ocr" && c?.date === "guess" ? "Read from a photo. Please compare it with the bill." : sure(c?.date)} />
+        <div>
+          <Text label="Date" type="date" value={t.date} onChange={(date) => up({ date })} error={show(errors.date)} hint={t.date > addDays(today(), 1) ? "This date is in the future. Please check it." : extraction?.engine === "ocr" && c?.date === "guess" ? "Read from a photo. Please compare it with the bill." : !t.date && extraction?.dayMonth ? "Only the day and month could be read." : sure(c?.date)} />
+          {!t.date && extraction?.dayMonth && <DidYouMean ask="Which year?" names={lastTimes(extraction.dayMonth).map((d) => pretty(d, ""))} onPick={(shown) => up({ date: lastTimes(extraction.dayMonth!).find((d) => pretty(d, "") === shown)! })} />}
+        </div>
         <CategoryPick value={t.categoryId} onChange={(categoryId) => up({ categoryId })} />
         <Field label="Merchant or provider" hint={sure(c?.merchant)}>{(a) => <><input className="control" list="merchants" value={t.merchant} onChange={(e) => up({ merchant: e.target.value })} {...a} /><datalist id="merchants">{merchants.map((m) => <option key={m} value={m} />)}</datalist><DidYouMean names={spelling.get(t.merchant)} onPick={(merchant) => up({ merchant, ...(t.title === t.merchant && { title: merchant }) })} /></>}</Field>
         {(!pays || isMoneyIn) && <Pick label="Payment method" value={t.payMethod} onChange={(payMethod) => up({ payMethod })} options={[["", "Not recorded"], ...[...new Set([...METHODS, t.payMethod].filter(Boolean))].map((m) => [m, m] as const)]} />}

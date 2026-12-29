@@ -2,6 +2,7 @@
 import type { Worker, WorkerOptions } from "tesseract.js";
 import { BASE } from "./brand";
 import { INDIAN, readNames, readUnsure } from "./names";
+import { fixLabels } from "./spelling";
 import { cutOut, type Piece, readHindi, readPieces, rowsOf } from "./paddle";
 import { parseBill, trust } from "./parse";
 import type { Extraction } from "./types";
@@ -13,7 +14,7 @@ export const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp,image/hei
 export const MAX_MB = 15;
 
 /** Raise this whenever reading gets better, so bills read by an older version are offered a new reading. */
-const READER = 8;
+const READER = 9;
 export const isOldReading = (x: Extraction | null) => !!x && (x.reader ?? 1) < READER;
 
 /** Check the first bytes, not the file name: a renamed file does not get through. */
@@ -461,7 +462,7 @@ async function paddle(pages: (Blob | HTMLCanvasElement)[], progress: Progress, c
     weight += pieces.reduce((a, p) => a + p.w, 0);
     sureness += pieces.reduce((a, p) => a + p.sure * p.w, 0);
     // Specks and lone marks aside, what scored low is a word in letters this network does not know.
-    const unsure = pieces.filter((p) => p.sure < SURE && p.w > p.h * 0.8 && (!p.text || /[\p{L}\d]/u.test(p.text)) && !(p.sure > (/\d\d/.test(p.text) ? 0.6 : 0.8) && /^[\W\d]+$/.test(p.text))).sort((a, b) => b.w - a.w).slice(0, 40);
+    const unsure = pieces.filter((p) => p.sure < SURE && p.w > p.h * 0.8 && (!/[\p{L}\d]/u.test(p.text) ? !p.text || p.w > p.h * 1.5 : true) && !(p.sure > (/\d\d/.test(p.text) ? 0.6 : 0.8) && /^[\W\d]+$/.test(p.text))).sort((a, b) => b.w - a.w).slice(0, 40);
     const enough = chosen ? INDIAN.includes(chosen) : unsure.length > 0;
     if (enough && unsure.length) {
       progress("Reading the words in Indian scripts");
@@ -496,7 +497,7 @@ async function paddle(pages: (Blob | HTMLCanvasElement)[], progress: Progress, c
     unread ||= pieces.some((p) => !p.text && p.w > p.h * 1.5);
     // A smudge often looks like some Chinese character. Without this, one of them turns a German bill Chinese.
     for (const p of pieces) p.text = p.text.replace(/[\u3040-\u30ff\u3400-\u9fff\u0900-\u0d7f]+/g, (c) => (p.sure < 0.75 || (c.length > 6 && new Set(c).size < c.length / 3) ? "" : c)).trim();
-    texts.push(rowsOf(pieces.filter((p) => p.text && (p.sure >= NOISE || /\d/.test(p.text)))).map((r) => r.text).join("\n"));
+    texts.push(rowsOf(pieces.filter((p) => p.text && (p.sure >= NOISE || /\d/.test(p.text)))).map((r) => fixLabels(r.text)).join("\n"));
   }
   const x = parseBill(texts.join("\n"), "ocr", chosen);
   if (shop) Object.assign(x, { merchant: shop, certainty: { ...x.certainty, merchant: "guess" } });

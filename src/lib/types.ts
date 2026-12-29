@@ -195,6 +195,7 @@ export type Extraction = {
   gstin: string;
   invoiceNo: string;
   date: string;
+  dayMonth?: string; // "05-31" when the year is cut off or unreadable, so the person picks it
   dueDate: string;
   period: string;
   subtotal: number;

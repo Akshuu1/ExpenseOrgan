@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { boxesFrom, fixDigits, rowsOf, smallestBox } from "@/lib/paddle";
-import { parseBill } from "@/lib/parse";
+import { lastTimes } from "@/lib/dates";
+import { findPartDate, parseBill } from "@/lib/parse";
+import { fixLabels } from "@/lib/spelling";
 
 const rows = (text: string) => parseBill(text).items.map((i) => [i.description, i.qty, i.unitPrice / 100, i.total / 100]);
 
@@ -35,6 +37,26 @@ describe("handwritten bills", () => {
     const x = parseBill("23ABCDE1234F1Z5\nलेबर पेमेंट  168  400  67200\n2  मिस्त्री    65  600  39000\n817 922    4196  784\nयोग    106984\nकुल योग-  106984");
     expect(x.items.map((i) => [i.description, i.qty, i.unitPrice / 100, i.total / 100])).toEqual([["लेबर पेमेंट", 168, 400, 67200], ["मिस्त्री", 65, 600, 39000], ["Item 3 (name not clear)", 4, 196, 784]]);
     expect(x.issues.join()).toMatch(/Some item names could not be read/);
+  });
+});
+
+describe("dates and bill numbers on Hindi bills", () => {
+  const rest = "लेबर  168  400  67200\nमिस्त्री  65  600  39000\nकुल योग  106200";
+  it("reads the number after क्रमांक, even when the heading was misread", () => {
+    expect(parseBill(`${fixLabels("कूमांकः    240")}\n${rest}`, "ocr").invoiceNo).toBe("240");
+    expect(fixLabels("कमाल 12")).toBe("कमाल 12");
+  });
+  it("never invents a year that is cut off", () => {
+    const x = parseBill(`22:05105/2\n${rest}`, "ocr");
+    expect([x.date, x.dayMonth]).toEqual(["", "05-05"]);
+    expect(x.issues.join()).toMatch(/year of the date/);
+    expect(parseBill(`05105/25\n${rest}`, "ocr")).toMatchObject({ date: "2025-05-05", certainty: { date: "guess" } });
+    for (const l of ["12/2026", "9876543210/2", "5-10 kg", "45.00 / 2", "32/05/2", "10/13/2"]) expect(findPartDate(l), l).toBeNull();
+  });
+  it("offers only years that have been", () => {
+    expect(lastTimes("05-05", "2026-12-29")).toEqual(["2026-05-05", "2025-05-05", "2024-05-05"]);
+    expect(lastTimes("12-31", "2026-12-29")[0]).toBe("2025-12-31");
+    expect(lastTimes("02-29", "2026-12-29")).toEqual(["2024-02-29", "2020-02-29", "2016-02-29"]);
   });
 });
 

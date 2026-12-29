@@ -73,6 +73,15 @@ function options(word: string, topic: string, neighbours: string[] = []): string
 
 const split = (s: string) => s.split(/([\u0900-\u097f]+)/);
 
+const LABEL = 0.3;
+const LABELS = ["क्रमांक", "दिनांक", "तारीख"].map((word) => ({ word, key: keyOf(word) }));
+/** "कूमांकः 240" is "क्रमांक 240". These printed headings are put right without asking: they only tell which number is which. */
+export const fixLabels = (line: string) => !/\d/.test(line) ? line : split(line).map((w) => {
+  const key = keyOf(w).replace(/ः$/, ""); // the colon after a heading
+  const near = key.length < 5 ? undefined : LABELS.map((l) => ({ ...l, far: distance(key, l.key) / Math.max(key.length, l.key.length) })).sort((a, b) => a.far - b.far)[0];
+  return near && near.far < LABEL ? near.word : w;
+}).join("");
+
 /** What kind of shop it is, from the words on the bill that are clear. */
 export function topicOf(text: string): string {
   const votes = new Map<string, number>();

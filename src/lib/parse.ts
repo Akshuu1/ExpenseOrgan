@@ -73,6 +73,19 @@ export function findDate(line: string, monthFirst = false): string {
   return "";
 }
 
+/**
+ * A date with its year cut off at the edge of the photo, "05/05/2", or with a slash read as a 1, "05105/25".
+ * Gives the whole date when the year is there, otherwise only month and day.
+ */
+export function findPartDate(line: string): { date: string; dayMonth: string } | null {
+  const m = line.match(/(?<![\d./-])([0-3]?\d)(?:([/-])|[1lI|])([01]\d)\s?([/-])\s?(\d{0,4})(?![\d/.-])/);
+  if (!m || (m[2] && m[2] !== m[4])) return null;
+  const [day, month] = [+m[1], +m[3]];
+  if (!makeDate(2024, month, day)) return null;
+  const whole = m[5].length === 2 || m[5].length === 4 ? makeDate(+m[5], month, day) : "";
+  return { date: m[5] === "20" ? "" : whole, dayMonth: `${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}` };
+}
+
 const GSTIN = /\b\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d][ZX][A-Z\d]\b/; // the X is for bills that print it half hidden, "07BGUPD3647XXXX"
 const SUBTOTAL = /sub[\s-]*total|taxable (value|amount)|total before tax/i;
 const TAX = /\b(c\s?gst|s\s?gst|i\s?gst|ut\s?gst|cess|vat|gst|total tax|tax amount)\b|^\W*(sales\s*)?tax\b(?!\s*(invoice|id|no|code|reg))/i;
@@ -618,7 +631,9 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
   if (language !== "en" && subtotal && total && subtotal !== total && Math.abs(subtotal - discount + tax + roundOff + charges - total) > 5) subtotal = 0; // a row of the tax table, not a subtotal
   if (bare?.items.some((i) => !i.name)) issues.push("Some item names could not be read, but the numbers were: each quantity times its rate, and the total, are right. Please type in the names.");
   if (!merchant.value) issues.push("The shop or provider name was not clear.");
-  if (!date) issues.push("No date was found.");
+  const part = !date && engine === "ocr" ? lines.map(findPartDate).find(Boolean) : null;
+  if (part?.date) [date, certainty.date] = [part.date, "guess"];
+  if (!date) issues.push(part ? "The year of the date could not be read. Please pick it below the date." : "No date was found.");
   if (!total) issues.push("No total was found. Please type it in.");
 
   let categoryId = bill.categoryId;
@@ -669,7 +684,7 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
   const repairWarranty = cover ? { months: Number(cover[2]) * (/month/i.test(cover[3]) ? 1 : 12), covers: tidy(cover[1]) } : undefined;
   return {
     refund, refundFor, corrects, paid, payments, problem, repairWarranty,
-    engine, text: original, language, currency, merchant: shop, gstin: text.match(GSTIN)?.[0] ?? "", invoiceNo, date, dueDate, period,
+    engine, text: original, language, currency, merchant: shop, gstin: text.match(GSTIN)?.[0] ?? "", invoiceNo, date, ...(part && !date && { dayMonth: part.dayMonth }), dueDate, period,
     subtotal, discount, tax, roundOff, total,
     docType: payment ? "Payment" : bill.docType, categoryId: categoryId || UNSORTED,
     payMethod: isUtility ? "" : pay.find(([, re]) => re.test(english))?.[0] ?? "",
