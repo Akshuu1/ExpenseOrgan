@@ -3,7 +3,9 @@ import { Paperclip, Plus, Split, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { nearest } from "@/lib/classifier";
 import { taughtBill, taughtItem } from "@/lib/learned";
+import { filedByHand } from "@/lib/training";
 import { classifyItem, isKept, isMonthly, UNSORTED } from "@/lib/categories";
 import { addDays, addMonths, daysBetween, lastTimes, nextOccurrence, pretty, today } from "@/lib/dates";
 import { findDuplicates, findOriginal, findRepaired, isMoneyIn as comesBack, waitingRefunds } from "@/lib/duplicates";
@@ -21,7 +23,7 @@ export const TYPES: [TxType, string][] = [["purchase", "Purchase"], ["expense", 
 export const KINDS: [ItemKind, string][] = [["product", "Product"], ["consumable", "Consumable"], ["food", "Food"], ["service", "Service"], ["fee", "Fee"], ["utility", "Utility charge"], ["other", "Other"]];
 
 type Track = "no" | "one" | "each";
-type Row = { id: string; description: string; kind: ItemKind; categoryId: string; qty: string; unit: string; unitPrice: string; discount: number; tax: number; total: string; track: Track; serial: string; warranty: string; check: boolean; tracked: boolean; chosenAt?: number; remembered?: boolean };
+type Row = { id: string; description: string; kind: ItemKind; categoryId: string; qty: string; unit: string; unitPrice: string; discount: number; tax: number; total: string; track: Track; serial: string; warranty: string; check: boolean; tracked: boolean; chosenAt?: number; remembered?: boolean; similar?: boolean };
 
 /** Every product goes to Products unless unticked. Several of one thing that lasts, like two fans, become separate records; three shirts stay one. */
 const trackFor = (kind: ItemKind, categoryId: string, qty: number, warranty = 0): Track =>
@@ -72,6 +74,13 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
     const was = taughtItem(db, name);
     return was ? { categoryId: was.categoryId, kind: was.kind, chosenAt: was.chosenAt, remembered: true, track: was.notOwned ? "no" : trackFor(was.kind, was.categoryId, qty, warranty) } : null;
   };
+  /** Not filed before, but much like something that was. Only a guess, so it is not counted as the user's own pick. */
+  const similar = (name: string, qty: number, billCategory: string): Partial<Row> | null => {
+    const lessons = filedByHand(db);
+    if (!lessons.length || !nearest(name, lessons)?.taught) return null;
+    const g = classifyItem(name, billCategory, lessons);
+    return lessons.some((l) => l.categoryId === g.categoryId) && g.categoryId !== classifyItem(name, billCategory).categoryId ? { categoryId: g.categoryId, kind: g.kind, similar: true, track: trackFor(g.kind, g.categoryId, qty) } : null;
+  };
   // Several payments, or null for the simple case: one method, paid or not.
   const [pays, setPays] = useState<PayRow[] | null>(() => (initial.payments?.length || initial.payStatus === "partial" ? paymentsOf(initial).map(payRow) : null));
   const [amt, setAmt] = useState(() => ({ total: toInput(initial.total), discount: toInput(initial.discount), tax: toInput(initial.tax), charges: toInput(initial.charges), roundOff: toInput(initial.roundOff) }));
@@ -82,7 +91,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
     description: i.description, kind: i.kind, categoryId: i.categoryId, qty: String(i.qty), unit: i.unit, unitPrice: toInput(i.unitPrice), tax: i.tax ?? 0, total: toInput(i.total), serial: i.serial, warranty: i.warrantyMonths ? String(i.warrantyMonths) : "", check: i.check, // Parts on a repair bill belong to the thing repaired.
     track: /repair|servic/.test(extraction!.categoryId) && !isKept(i.categoryId) ? "no" : trackFor(i.kind, i.categoryId, i.qty, i.warrantyMonths),
     ...(taught && i.categoryId === UNSORTED && { categoryId: "" }), // we did not know it, so it goes with the bill
-    ...recall(i.description, i.qty, i.warrantyMonths),
+    ...(recall(i.description, i.qty, i.warrantyMonths) ?? similar(i.description, i.qty, extraction!.categoryId === UNSORTED ? "" : extraction!.categoryId)),
   }))));
   const [files, setFiles] = useState<File[]>([]);
   const { hash, replaces } = db.docs.find((d) => d.id === docId) ?? {};
@@ -108,7 +117,10 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
     const known = recall(name, Number(r.qty));
     if (known && (!r.categoryId || r.categoryId === UNSORTED || r.categoryId === t.categoryId)) return known;
     if ((r.categoryId && r.categoryId !== UNSORTED)) return {};
-    const g = classifyItem(name, t.categoryId === UNSORTED ? "" : t.categoryId);
+    const billCategory = t.categoryId === UNSORTED ? "" : t.categoryId;
+    const like = similar(name, Number(r.qty), billCategory);
+    if (like) return like;
+    const g = classifyItem(name, billCategory);
     return { categoryId: g.categoryId, kind: g.kind, track: trackFor(g.kind, g.categoryId, Number(r.qty)) };
   };
   /** A shop's name typed or corrected here may be one the user has filed before. */
@@ -364,7 +376,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
                   <Amount currency={t.currency} wrap="col-span-2" label="Each" value={r.unitPrice} onChange={(unitPrice) => setRow(r.id, { unitPrice })} />
                   <Amount currency={t.currency} wrap="col-span-2" label="Total" value={r.total} onChange={(x) => setRow(r.id, { total: x })} />
                   <Pick wrap="col-span-3" label="Type" value={r.kind} onChange={(k) => setRow(r.id, { kind: k as ItemKind, track: trackFor(k as ItemKind, r.categoryId, Number(r.qty)) })} options={KINDS} />
-                  <CategoryPick wrap="col-span-3" value={r.categoryId} hint={r.remembered ? "As you filed it last time." : undefined} onChange={(categoryId) => setRow(r.id, { categoryId, remembered: false, chosenAt: categoryId ? Date.now() : undefined })} any="Same as bill" />
+                  <CategoryPick wrap="col-span-3" value={r.categoryId} hint={r.remembered ? "As you filed it last time." : r.similar ? "Like others you filed here." : undefined} onChange={(categoryId) => setRow(r.id, { categoryId, remembered: false, similar: false, chosenAt: categoryId ? Date.now() : undefined })} any="Same as bill" />
                 </div>
                 {r.tax > 0 && <p className="mt-2 text-soft">The total includes {money_(r.tax)} tax.</p>}
                 {r.check && <p className="mt-2 font-semibold">Quantity × price does not equal this total. Please check it.</p>}

@@ -1,4 +1,4 @@
-import { nearest } from "./classifier";
+import { type Lesson, nearest } from "./classifier";
 import { goodsInEnglish } from "./words";
 import type { Category, ItemKind } from "./types";
 
@@ -155,10 +155,10 @@ const ALIKE = 0.3; // how much a name must look like an example we know before i
  * The learned examples decide when the name looks enough like one of them, then the keyword rules.
  * `billCategory` breaks ties: "milk" in a cafe is still best filed with the cafe.
  */
-export function classifyItem(description: string, billCategory = ""): { categoryId: string; kind: ItemKind } {
+export function classifyItem(description: string, billCategory = "", lessons?: Lesson[]): { categoryId: string; kind: ItemKind } {
   const name = goodsInEnglish(description);
   const rule = compiled.find((r) => r.re.test(name));
-  const like = nearest(description);
+  const like = nearest(description, lessons);
   // Stay with the rules when they are the better witness: a repair or a fee, or a word we had to translate.
   const translated = name !== description && !/[\u0900-\u097f]/.test(description);
   const need = rule && (translated || rule.kind === "service" || rule.kind === "fee") ? 0.6 : like && isKept(like.categoryId) && like.categoryId !== rule?.id ? 0.45 : billCategory ? 0.4 : ALIKE;

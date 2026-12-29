@@ -2,9 +2,10 @@
 import type { Worker, WorkerOptions } from "tesseract.js";
 import { BASE } from "./brand";
 import { INDIAN, readNames, readUnsure } from "./names";
+import { modelWith } from "./training";
 import { fixLabels, mendReading, topicOf } from "./spelling";
 import { cutOut, type Piece, type Reading, readHindi, readPieces, rowsOf } from "./paddle";
-import { findDate, parseBill, trust } from "./parse";
+import { findDate, parseBill, type TotalModel, trust } from "./parse";
 import type { Extraction } from "./types";
 import { billWords, LANGUAGES, looksEnglish } from "./words";
 
@@ -14,7 +15,7 @@ export const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp,image/hei
 export const MAX_MB = 15;
 
 /** Raise this whenever reading gets better, so bills read by an older version are offered a new reading. */
-const READER = 12;
+const READER = 13;
 export const isOldReading = (x: Extraction | null) => !!x && (x.reader ?? 1) < READER;
 
 /** Check the first bytes, not the file name: a renamed file does not get through. */
@@ -333,7 +334,7 @@ async function ocr(pages: (Blob | HTMLCanvasElement)[], progress: Progress, chos
       const { data } = await worker.recognize(canvases[at], { rotateAuto: true }, { text: true, blocks: true });
       out.push({ canvas: canvases[at], text: data.text, lines: (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines)) });
     }
-    const x = parseBill(out.map((p) => p.text).join("\n"), "ocr", language);
+    const x = parseBill(out.map((p) => p.text).join("\n"), "ocr", language, model);
     seen.set(x, out);
     return x;
   };
@@ -362,7 +363,7 @@ async function ocr(pages: (Blob | HTMLCanvasElement)[], progress: Progress, chos
       progress(message);
     }).catch(() => null); // the bill itself was read; never lose it over a name
     if (!names) return x;
-    const own = names.found ? parseBill(names.text, "ocr", x.language) : x;
+    const own = names.found ? parseBill(names.text, "ocr", x.language, model) : x;
     const kept = own.total === x.total || trust(own) > trust(x) ? own : x; // names must never change the money
     const unclear = names.unclear.some((w) => kept.items.some((i) => i.description.includes(w)));
     return unclear || (names.found && kept === x) ? { ...kept, issues: [...kept.issues, "Some item names were not clear. Please compare them with the bill."] } : kept;
@@ -539,7 +540,7 @@ async function paddle(pages: (Blob | HTMLCanvasElement)[], progress: Progress, c
     for (const p of pieces) p.text = p.text.replace(/[\u3040-\u30ff\u3400-\u9fff\u0900-\u0d7f]+/g, (c) => (p.sure < 0.75 || (c.length > 6 && new Set(c).size < c.length / 3) ? "" : c)).trim();
     texts.push(rowsOf(pieces.filter((p) => p.text && (p.sure >= NOISE || /\d/.test(p.text)))).map((r) => fixLabels(r.text)).join("\n"));
   }
-  const x = parseBill(texts.join("\n"), "ocr", chosen);
+  const x = parseBill(texts.join("\n"), "ocr", chosen, model);
   if (Object.keys(maybe).length) x.maybe = maybe;
   if (shop) Object.assign(x, { merchant: shop, certainty: { ...x.certainty, merchant: "guess" } });
   // A shop name in letters nobody could read is worse than an empty box.
@@ -562,7 +563,12 @@ async function readPhoto(pages: (Blob | HTMLCanvasElement)[], progress: Progress
 }
 
 /** `language` is set only when the person picked one; otherwise it is worked out from the bill. */
-export const readBill = async (file: Blob, progress: Progress, language = ""): Promise<Extraction> => ({ ...(await readFile(file, progress, language)), reader: READER });
+/** The model that checks the total. It learns from saved bills, so whoever asks for a reading brings the latest one. */
+let model: TotalModel = modelWith();
+export async function readBill(file: Blob, progress: Progress, language = "", latest?: TotalModel): Promise<Extraction> {
+  if (latest) model = latest;
+  return { ...(await readFile(file, progress, language)), reader: READER };
+}
 
 async function readFile(file: Blob, progress: Progress, language: string): Promise<Extraction> {
   const type = await sniff(file);
@@ -570,7 +576,7 @@ async function readFile(file: Blob, progress: Progress, language: string): Promi
     progress("Opening the PDF");
     const pdf = await openPdf(file);
     const text = await pdfText(pdf);
-    if (text.replace(/\s/g, "").length > 60) return parseBill(text, "pdf-text", language);
+    if (text.replace(/\s/g, "").length > 60) return parseBill(text, "pdf-text", language, model);
     progress("This PDF is a scan, so reading it as a picture", 0);
     const pages: HTMLCanvasElement[] = [];
     for (let n = 1; n <= Math.min(pdf.numPages, MAX_PAGES); n++) pages.push(await renderPage(pdf, n, 1800));

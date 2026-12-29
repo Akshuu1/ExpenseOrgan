@@ -1,6 +1,7 @@
 "use client";
 import { ACCEPT, MAX_MB, readBill, sha256, sniff } from "./read";
 import { commit, getFile, getState, newId, type Op } from "./store";
+import { totalModel } from "./training";
 import type { Doc, DocLink } from "./types";
 
 const TYPES = { pdf: "application/pdf", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic" };
@@ -36,7 +37,7 @@ export async function takeIn(file: File, progress: (m: string, f?: number) => vo
   if (same) return { docId: same.id, again: true, problem: "" };
   const id = newId();
   let problem = "";
-  const extraction = await readBill(file, progress).catch((e: unknown) => {
+  const extraction = await readBill(file, progress, "", totalModel(getState())).catch((e: unknown) => {
     problem = e instanceof Error ? e.message : "This bill could not be read.";
     return null;
   });
@@ -49,7 +50,7 @@ export async function takeIn(file: File, progress: (m: string, f?: number) => vo
 export async function readAgain(doc: Doc, language: string, progress: (m: string, f?: number) => void) {
   const file = await getFile(doc.id);
   if (!file) throw new Error("the original is missing on this device");
-  const extraction = await readBill(file, progress, language);
+  const extraction = await readBill(file, progress, language, totalModel(getState()));
   return commit([{ table: "docs", put: { ...doc, extraction } }]);
 }
 
@@ -59,7 +60,7 @@ export async function readSavedAgain(doc: Doc, recordId: string, progress: (m: s
   if (waiting) return waiting.id;
   const file = await getFile(doc.id);
   if (!file) throw new Error("the original is missing on this device");
-  const extraction = await readBill(file, progress);
+  const extraction = await readBill(file, progress, "", totalModel(getState()));
   const id = newId();
   await commit([{ table: "docs", put: { ...doc, id, status: "review", extraction, replaces: recordId, uploadedAt: new Date().toISOString() } }, { table: "files", put: { id, blob: file } }]);
   return id;

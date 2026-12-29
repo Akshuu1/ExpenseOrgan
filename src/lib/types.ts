@@ -159,6 +159,7 @@ export type Settings = {
   name: string;
   currency: string;
   onboarded: boolean;
+  learning?: boolean; // false: do not learn from my bills
 };
 
 export type Field = "merchant" | "date" | "total" | "invoiceNo" | "tax" | "discount" | "dueDate";

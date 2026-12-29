@@ -3,6 +3,7 @@ import { Download, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button, Dialog, Notice, Page, Pick, say, Section, Text, useBusy } from "@/components/ui";
+import { Learning } from "@/components/learning";
 import { makeBackup, restoreBackup } from "@/lib/backup";
 import { today } from "@/lib/dates";
 import { download } from "@/lib/files";
@@ -83,6 +84,8 @@ export default function SettingsPage() {
         </form>
         {db.categories.length > 0 && <ul className="rows mt-4">{db.categories.map((c) => <li key={c.id} className="flex min-h-12 items-center justify-between"><span><b>{c.name}</b> <span className="text-soft">{c.parentId ? `in ${cats.find((x) => x.id === c.parentId)?.name ?? "Other"}` : ""}</span></span><Button look="text" aria-label={`Delete ${c.name}`} disabled={busy} onClick={() => removeCat(c.id)}><Trash2 size={18} aria-hidden /></Button></li>)}</ul>}
       </Section>
+
+      <Learning />
 
       <Section title="Stored bills">
         {!db.docs.length ? <p className="text-soft">No files yet.</p> : <>

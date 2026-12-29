@@ -41,15 +41,25 @@ function build(): Index {
 /** Whether this very word is in one of the examples. */
 export const isKnownWord = (word: string) => (index ??= build()).seen.has(`=${words(word)[0] ?? ""}`);
 
-/** The likeliest category, how alike the closest example is (0 to 1), and which example that was. */
-export function nearest(name: string): { categoryId: string; alike: number; example: string } | null {
+/** A name the user filed by hand. It joins the examples, so names like it follow. */
+export type Lesson = { name: string; categoryId: string };
+const OWN = 1.25; // the user's own filing counts for more than ours
+const weighed = new WeakMap<Lesson[], { lesson: Lesson; at: Map<string, number> }[]>();
+
+/** The likeliest category, how alike the closest example is (0 to 1), which example that was, and whether the user taught it. */
+export function nearest(name: string, lessons: Lesson[] = []): { categoryId: string; alike: number; example: string; taught: boolean } | null {
   const x = (index ??= build());
   const score = new Map<number, number>();
-  for (const [key, w] of weigh(name, x)) for (const [i, v] of x.at.get(key) ?? []) score.set(i, (score.get(i) ?? 0) + w * v);
-  const top = [...score].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const mine = weigh(name, x);
+  for (const [key, w] of mine) for (const [i, v] of x.at.get(key) ?? []) score.set(i, (score.get(i) ?? 0) + w * v);
+  if (!weighed.has(lessons)) weighed.set(lessons, lessons.map((lesson) => ({ lesson, at: new Map(weigh(lesson.name, x)) })));
+  const own = weighed.get(lessons)!.map(({ lesson, at }) => ({ ...lesson, alike: mine.reduce((a, [key, w]) => a + w * (at.get(key) ?? 0), 0), taught: true }));
+  const top = [...[...score].map(([i, alike]) => ({ name: x.names[i], categoryId: x.of[i], alike, taught: false })), ...own.filter((o) => o.alike > 0)]
+    .sort((a, b) => b.alike * (b.taught ? OWN : 1) - a.alike * (a.taught ? OWN : 1)).slice(0, 5);
   if (!top.length) return null;
   const votes = new Map<string, number>();
-  for (const [i, s] of top) votes.set(x.of[i], (votes.get(x.of[i]) ?? 0) + s * s);
+  for (const t of top) votes.set(t.categoryId, (votes.get(t.categoryId) ?? 0) + (t.alike * (t.taught ? OWN : 1)) ** 2);
   const [categoryId] = [...votes].sort((a, b) => b[1] - a[1])[0];
-  return { categoryId, alike: top[0][1], example: x.names[top[0][0]] };
+  const best = top.filter((t) => t.categoryId === categoryId);
+  return { categoryId, alike: top[0].alike, example: top[0].name, taught: best[0].taught };
 }

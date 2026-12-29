@@ -1,4 +1,5 @@
 import { classifyBill, classifyItem, isKept, UNSORTED } from "./categories";
+import type { Choice } from "./ranker";
 import { suggestSpelling, topicOf } from "./spelling";
 import { dropSigns, findCurrency, THOUSANDTHS, WHOLE } from "./currency";
 import { makeDate, MONTHS } from "./dates";
@@ -134,6 +135,9 @@ function findMerchant(lines: string[], raw: string[]): { value: string; how: Cer
   }
   return { value: "", how: "missing" };
 }
+
+/** Looks at the candidates and at what the rules chose. Returns another choice, or nothing to keep theirs. */
+export type TotalModel = (choices: Choice[], rule: { total: number; sure: boolean }) => { total: number; sure: boolean } | undefined;
 
 /** "Family Restaurant" under the name says what it is, not what it is called. "Indian Oil" is the brand above the pump's name. */
 const KIND_OF_PLACE = /^\W*(?:(?:a|an|the|family|pure|100%|veg|vegetarian|non|multi|cuisine|fine|dining|ac|and|bar|[&-])[\s-]*)+restaurant\W*$|^\W*(?:indian ?oil|bharat petroleum|hindustan petroleum|hp|bp|bpcl|hpcl|iocl)\W*$/i;
@@ -393,10 +397,56 @@ function pickTotal(lines: string[], decimals: boolean, fromSubtotal: number, fro
   return best ? { total: best[0], sure: best[1].kinds.size > 1 } : { total: 0, sure: false };
 }
 
+/** Every amount on the bill that may be the total, each with its clues for the model in ranker.ts. */
+function totalChoices(lines: string[], decimals: boolean, rule: { total: number; sure: boolean }, fromSubtotal: number, fromRows: number, tax: number): Choice[] {
+  const found = new Map<number, Set<string>>();
+  const seen = new Map<number, number>();
+  const wordsOf = (l = "") => (l.toLowerCase().match(/\p{L}[\p{L}\p{M}]+/gu) ?? []).slice(0, 6);
+  let paid = 0;
+  const changes = new Set<number>();
+  lines.forEach((l, at) => {
+    if (REFERENCE.test(l) || /gstin|tel|phone|fax/i.test(l)) return;
+    const all = amounts(l).filter((n) => n > 0);
+    const words = wordsOf(l), before = wordsOf(lines[at - 1]);
+    const label = SUBTOTAL.test(l) ? "subtotal" : DISCOUNT.test(l) ? "discount" : CHANGE.test(l) ? "change" : NOT_TOTAL.test(l) ? "not" : STRONG_TOTAL.test(l) ? "strong" : TOTAL.test(l) ? "total" : TAX.test(l) ? "tax" : PAID.test(l) ? "paid" : "";
+    if (label === "paid") paid = all.at(-1) ?? 0;
+    if (label === "change" && all.length) changes.add(paid - all.at(-1)!);
+    all.forEach((n, i) => {
+      const clues = found.get(n) ?? new Set<string>();
+      seen.set(n, (seen.get(n) ?? 0) + 1);
+      for (const w of words) clues.add(`w:${w}`);
+      words.forEach((w, j) => j && clues.add(`b:${words[j - 1]} ${w}`));
+      if (!words.length) for (const w of before.slice(-3)) clues.add(`up:${w}`);
+      clues.add(`label:${label || (words.length ? "none" : "alone")}`);
+      clues.add(i === all.length - 1 ? "last on its line" : "not last on its line");
+      if (all.length > 2) clues.add("a row of numbers");
+      clues.add(`place:${Math.min(4, Math.floor((at / lines.length) * 5))}`);
+      if (n % 100) clues.add("has paise");
+      found.set(n, clues);
+    });
+  });
+  // The rules may have made it out of a damaged number, such as "14 90" or a lost point.
+  if (rule.total > 0 && !found.has(rule.total)) found.set(rule.total, new Set(["mended"]));
+  const bySize = [...found.keys()].sort((a, b) => b - a);
+  const near = (a: number, b: number) => b > 0 && Math.abs(a - b) <= 5;
+  return [...found].map(([value, clues]) => {
+    if (value === rule.total) clues.add(rule.sure ? "the rules are sure" : "the rules think so");
+    if (near(value, fromSubtotal)) clues.add("subtotal and tax");
+    if (near(value, fromRows)) clues.add("sum of the rows");
+    else if (near(value, fromRows + tax) && tax) clues.add("rows and tax");
+    if (changes.has(value)) clues.add("cash less change");
+    const rank = bySize.indexOf(value);
+    clues.add(rank < 3 ? `size:${rank + 1}` : "size:small");
+    clues.add(`times:${Math.min(4, seen.get(value) ?? 0)}`);
+    if (decimals && value % 100 === 0) clues.add("round, though others have paise");
+    return { value, clues: [...clues] };
+  });
+}
+
 /** "Total 1 234.50": much of Europe leaves a gap at the thousands. Only safe where a line holds one amount. */
 const joinThousands = (l: string, language: string) => (language !== "en" && (STRONG_TOTAL.test(l) || TOTAL.test(l) || PAID.test(l) || SUBTOTAL.test(l)) ? l.replace(/(?<![\d.,])(\d{1,3}(?: \d{3})+\.\d{2})(?!\d)/, (n) => n.replaceAll(" ", "")) : l);
 
-export function parseBill(original: string, engine: Extraction["engine"] = "ocr", hint = ""): Extraction {
+export function parseBill(original: string, engine: Extraction["engine"] = "ocr", hint = "", model?: TotalModel): Extraction {
   const tidyText = plainDigits(original).replace(/([-/.]20\d{2})(?=\d{2}:\d{2})/g, "$1 ").replace(/(?<![\p{L}\d.,])0(?=[a-z]{2})(?!kg|gm|ml|mm|cm|pcs|nos|ltr|ff)/gu, "O").replace(/\b([CSI]?GST|UTGST|VAT)(?=\d{1,2}(?:\.\d+)?\s*%)/gi, "$1 ").replace(/[\u3040-\u30ff\u3400-\u9fff](?: [\u3040-\u30ff\u3400-\u9fff]){2,}/g, (w) => w.replaceAll(" ", ""));
   const language = hint || findLanguage(tidyText) || "en";
   const { code: currency, guess: guessed } = findCurrency(tidyText, language);
@@ -608,7 +658,10 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
   // --- does it add up? ---
   const charges = summary.filter((l) => FEE.test(l) && !TAX.test(l)).reduce((a, l) => a + (amountAfter(l, FEE) ?? 0), 0);
   const taxInside = language !== "en" && currency !== "INR"; // shelf prices abroad mostly include the tax
-  const picked = pickTotal(summary, decimals, subtotal ? (taxInside ? subtotal : subtotal - discount + tax + roundOff + charges) : 0, items.reduce((a, i) => a + i.total, 0) - discount + roundOff, tax);
+  const sums = [subtotal ? (taxInside ? subtotal : subtotal - discount + tax + roundOff + charges) : 0, items.reduce((a, i) => a + i.total, 0) - discount + roundOff] as const;
+  const picked = pickTotal(summary, decimals, ...sums, tax);
+  const believed = model?.(totalChoices(lines, decimals, picked, ...sums, tax), picked);
+  if (believed) Object.assign(picked, believed);
   let total = bare?.total ?? picked.total;
   if (total) certainty.total = "labelled";
   if (decimals && subtotal % 100 === 0 && total && Math.abs(subtotal / 100 - total) <= 100) subtotal /= 100; // its point was lost
