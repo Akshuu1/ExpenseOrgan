@@ -19,6 +19,13 @@ const answer = (e, w, sure) => {
 };
 const right = (rows, w, sure) => rows.filter((e) => e.right >= 0 && answer(e, w, sure) === e.right).length;
 
+/** Some of each language, taken in turn. */
+const spread = (rows, n) => {
+  const lists = Object.values(Object.groupBy(rows, (e) => e.language)), out = [];
+  for (let i = 0; out.length < Math.min(n, rows.length); i++) for (const l of lists) if (l[i] && out.length < n) out.push(l[i]);
+  return out;
+};
+
 let best;
 for (const least of [3, 5, 8]) for (const rate of [0.03, 0.1, 0.3]) for (const rounds of [10, 30]) for (const hold of [0.003, 0.01, 0.03, 0.1]) {
   const w = learn(usable(ready(parts.train, least)), {}, { rate, rounds, hold });
@@ -35,8 +42,13 @@ const { sure } = cuts.reduce((a, b) => (b.n >= a.n ? b : a));
 
 const part = (rows) => ({ receipts: rows.length, rules: rows.filter((e) => e.right >= 0 && e.rule === e.right).length, model: examOf(usable(rows), w), together: right(rows, w, sure) });
 const report = { train: part(train), validation: part(val), test: part(test) };
+/** The test, language by language, real photos apart from drawn bills. */
+const groups = Object.groupBy(test, (e) => `${e.language} ${e.real ? "real" : "drawn"}`);
+const byLanguage = Object.fromEntries(Object.entries(groups).sort().map(([k, rows]) => [k, part(rows)]));
+const realOnly = part(test.filter((e) => e.real));
 console.log({ least, rate, rounds, hold, loss: loss.toFixed(3), sure, clues: Object.keys(w).length }, cuts);
-console.table(report);
+console.table({ ...report, "test, real photos": realOnly });
+console.table(byLanguage);
 for (const [low, high] of [[0, 0.6], [0.6, 0.9], [0.9, 0.99], [0.99, 1.01]]) {
   const rows = test.map((e) => { const p = chances(e.choices, w), b = p.indexOf(Math.max(...p)); return [p[b], b === e.right]; }).filter(([p]) => p >= low && p < high);
   console.log(`test, chance ${low} to ${Math.min(1, high)}: ${rows.filter((r) => r[1]).length} of ${rows.length} right`);
@@ -45,6 +57,6 @@ if (process.argv.includes("--save")) {
   const round = Object.fromEntries(Object.entries(w).filter(([, v]) => Math.abs(v) >= 0.01).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).map(([k, v]) => [k, Number(v.toFixed(3))]));
   // The app keeps some validation receipts to check itself: what it learns from the user must not make these worse.
   const names = Object.keys(round), id = new Map(names.map((n, i) => [n, i]));
-  const exam = usable(val).slice(0, 80).map((e) => ({ right: e.right, choices: e.choices.map((c) => c.filter((k) => id.has(k)).map((k) => id.get(k))) }));
+  const exam = spread(usable(val), 80).map((e) => ({ right: e.right, choices: e.choices.map((c) => c.filter((k) => id.has(k)).map((k) => id.get(k))) }));
   writeFileSync(at("../src/lib/total-model.json"), JSON.stringify({ sure, report, weights: round, exam }));
 }

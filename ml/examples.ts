@@ -1,35 +1,65 @@
-// Turns receipts that the app has read into examples for ml/train.mjs. See ml/README.md.
+// Turns bills that the app has read into examples for ml/train.mjs. See ml/README.md.
 // Only clues are written out ("the word total stands beside it"), never an amount, a name or an address.
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { parseBill } from "../src/lib/parse";
 import type { Choice } from "../src/lib/ranker";
 
-const [texts, keys, tunedOn, out] = process.argv.slice(2);
-const json = (f: string) => JSON.parse(readFileSync(f, "utf8"));
-/** Receipts we looked at while writing the rules. Their shops may never be in the test. */
-const known = new Set<string>(json(tunedOn));
+/** shop: bills with the same shop stay together. tuned: we looked at this bill while writing the rules. */
+type Bill = { id: string; set: string; language: string; real: boolean; shop: string; total: number; tuned?: boolean; reading: string };
+const [list, out] = process.argv.slice(2);
+const bills: Bill[] = JSON.parse(readFileSync(list, "utf8"));
 
-const shopOf = (s: string) => s.toLowerCase().replace(/\b(sdn|bhd|co|m|the|enterprise|trading)\b/g, " ").replace(/[^a-z]+/g, "").slice(0, 10);
-const files = readdirSync(keys).filter((f) => f.endsWith(".json")).sort();
-const shops = new Map(files.map((f) => [f, shopOf(String(json(`${keys}/${f}`).company ?? "")) || f]));
-const seen = new Set(files.filter((f) => known.has(f.replace(".json", ".jpg"))).map((f) => shops.get(f)!));
+const SHARE = { train: 0.7, validation: 0.15, test: 0.15 };
+type Part = keyof typeof SHARE;
+const PARTS = Object.keys(SHARE) as Part[];
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 1_000_003, 7);
-/** A shop is wholly in one part, so the model is always tested on shops it has never seen. */
-const partOf = (shop: string) => (seen.has(shop) ? (hash(shop) % 4 ? "train" : "validation") : ["test", "test", "train", "validation", "train"][hash(shop) % 5]);
 
-const parts: Record<string, unknown[]> = { train: [], validation: [], test: [] };
-const missing: Record<string, number> = { train: 0, validation: 0, test: 0 };
-const ids = new Map<string, number>();
-for (const f of files) {
-  const read = (() => { try { return json(`${texts}/${f.replace(".json", ".jpg.json")}`); } catch { return null; } })();
-  const answer = Math.round(Number(String(json(`${keys}/${f}`).total ?? "").replace(/[^\d.]/g, "")) * 100);
-  if (!read || !answer) continue;
-  let choices: Choice[] = [], rule = 0;
-  const x = parseBill(read.text, "ocr", read.old ? "" : read.language === "en" ? "" : read.language, (c, r) => { choices = c; rule = r.total; return undefined; });
-  const part = partOf(shops.get(f)!);
-  const right = choices.findIndex((c) => c.value === answer);
-  if (right < 0) missing[part]++; // the reader lost the amount, so no choice can be right
-  parts[part].push({ right, rule: choices.findIndex((c) => c.value === rule), before: x.total === answer, choices: choices.map((c) => c.clues.map((k) => ids.get(k) ?? (ids.set(k, ids.size), ids.size - 1))) });
+/**
+ * 70% train, 15% validation, 15% test, inside every set, so each language is in each part.
+ * A shop is wholly in one part: the test is always on shops the model has never seen.
+ * A shop from which we tuned the rules is never in the test.
+ */
+function split(): Map<string, Part> {
+  const where = new Map<string, Part>();
+  for (const set of new Set(bills.map((b) => b.set))) {
+    const shops = new Map<string, Bill[]>();
+    for (const b of bills) if (b.set === set) shops.set(b.shop, [...(shops.get(b.shop) ?? []), b]);
+    const all = [...shops.values()].flat().length;
+    const filled = { train: 0, validation: 0, test: 0 };
+    // Tuned shops choose first, because they have less choice. Then big shops, then by chance.
+    const order = [...shops].map(([shop, rows]) => ({ shop, rows, tuned: rows.some((r) => r.tuned) })).sort((a, b) => Number(b.tuned) - Number(a.tuned) || b.rows.length - a.rows.length || hash(a.shop) - hash(b.shop));
+    for (const { rows, tuned } of order) {
+      const room = (p: Part) => (SHARE[p] * all - filled[p]) / (SHARE[p] * all);
+      const best = PARTS.filter((p) => !tuned || p !== "test").reduce((a, b) => (room(b) > room(a) ? b : a));
+      filled[best] += rows.length;
+      for (const r of rows) where.set(r.id, best);
+    }
+  }
+  return where;
 }
-writeFileSync(out, JSON.stringify({ clues: [...ids.keys()], ...parts }));
-console.log(Object.entries(parts).map(([k, v]) => `${k}: ${v.length} receipts, ${missing[k]} without the right amount in the text`).join("\n"));
+
+const where = split();
+const parts: Record<Part, object[]> = { train: [], validation: [], test: [] };
+const ids = new Map<string, number>();
+for (const b of bills) {
+  const read = JSON.parse(readFileSync(b.reading, "utf8"));
+  const answer = Math.round(b.total * 100);
+  let choices: Choice[] = [], rule = 0;
+  const x = parseBill(read.text, "ocr", !read.language || read.language === "en" ? "" : read.language, (c, r) => { choices = c; rule = r.total; return undefined; });
+  parts[where.get(b.id)!].push({
+    set: b.set, language: b.language, real: b.real,
+    right: choices.findIndex((c) => c.value === answer), // -1: the reader lost the amount, so no choice can be right
+    rule: choices.findIndex((c) => c.value === rule),
+    before: x.total === answer,
+    choices: choices.map((c) => c.clues.map((k) => ids.get(k) ?? (ids.set(k, ids.size), ids.size - 1))),
+  });
+}
+// A clue seen on one or two bills is chance, or somebody's name. It does not leave this script.
+const seen = new Map<number, number>();
+type Row = { choices: number[][] };
+for (const e of Object.values(parts).flat() as Row[]) for (const c of new Set(e.choices.flat())) seen.set(c, (seen.get(c) ?? 0) + 1);
+const kept = [...ids].filter(([, i]) => (seen.get(i) ?? 0) >= 3);
+const to = new Map(kept.map(([, i], n) => [i, n]));
+for (const e of Object.values(parts).flat() as Row[]) e.choices = e.choices.map((c) => c.filter((k) => to.has(k)).map((k) => to.get(k)!));
+writeFileSync(out, JSON.stringify({ clues: kept.map(([k]) => k), ...parts }));
+for (const p of PARTS) console.log(`${p}: ${parts[p].length} bills, ${(parts[p] as { right: number }[]).filter((e) => e.right < 0).length} without the right amount in the text`);
