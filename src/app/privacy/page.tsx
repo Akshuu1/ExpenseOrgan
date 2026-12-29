@@ -1,3 +1,4 @@
+import { LockKeyhole } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -35,34 +36,37 @@ const PARTS: [string, ReactNode][] = [
 
 export default function Privacy() {
   return (
-    <>
-      <div className="on-field overflow-hidden bg-field text-on-field">
-        <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
-          <Link href="/" aria-label={`${BRAND}, front page`} className="flex min-h-11 items-center rounded-lg"><Logo /></Link>
-          <Link href="/home" className="btn border border-current hover:bg-on-field hover:text-field">Open app</Link>
-        </header>
-        <div className="mx-auto grid max-w-6xl items-center gap-x-14 gap-y-12 px-5 pt-10 pb-16 sm:px-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:pt-14 lg:pb-24">
+    <div className="min-h-dvh overflow-x-clip bg-canvas [--logo-line:var(--canvas)]">
+      <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-8 sm:py-5">
+        <Link href="/" aria-label={`${BRAND}, front page`} className="flex min-h-11 items-center rounded-lg text-blue"><Logo /></Link>
+        <Link href="/home" className="btn btn-soft">Open app</Link>
+      </header>
+      <main className="mx-auto max-w-6xl px-4 pb-14 sm:px-8 sm:pb-24">
+        <div className="mt-2 grid items-center gap-x-14 gap-y-8 rounded-3xl bg-mint px-5 pt-8 pb-9 text-on-mint sm:p-12 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <div>
-            <h1 className="text-[clamp(2.6rem,6vw,4.4rem)] leading-[1.02] font-extrabold">Your bills never leave your device.</h1>
-            <p className="mt-6 max-w-[48ch] text-xl text-field-soft">Unless you send them somewhere yourself. This page says what {BRAND} keeps, where, and how to delete it.</p>
-            <p className="mt-6 text-field-soft">Last updated {UPDATED}</p>
+            <LockKeyhole size={34} aria-hidden />
+            <h1 className="mt-4 text-[clamp(2.05rem,9.6vw,3.25rem)] leading-[1.06] font-extrabold lg:text-[3.6rem]">Your bills never leave your device.</h1>
+            <p className="mt-4 max-w-[48ch] text-lg sm:mt-5 sm:text-xl">Unless you send them somewhere yourself. This page says what {BRAND} keeps, where, and how to delete it.</p>
+            <p className="mt-4">Last updated {UPDATED}</p>
           </div>
-          <div className="torn w-full max-w-sm rotate-2 justify-self-center rounded-t-lg bg-pink p-7 pb-10 text-on-pink">
-            <h2 className="text-xl">What we receive</h2>
-            <dl className="num mt-4 space-y-2 border-t border-dashed border-current pt-4 text-lg">
-              {RECEIVED.map(([what, n]) => <div key={what} className="flex justify-between"><dt>{what}</dt><dd className="font-extrabold">{n}</dd></div>)}
-            </dl>
+          <div className="w-full max-w-sm rotate-1 justify-self-center drop-shadow-[0_14px_16px_var(--lift)] sm:rotate-2">
+            <div className="torn rounded-t-xl bg-paper px-5 pt-5 text-ink sm:px-7 sm:pt-6">
+              <h2 className="text-xl">What we receive</h2>
+              <dl className="num mt-3 space-y-1.5 border-t border-dashed border-edge pt-3 text-lg">
+                {RECEIVED.map(([what, n]) => <div key={what} className="flex justify-between"><dt>{what}</dt><dd className="font-extrabold">{n}</dd></div>)}
+              </dl>
+            </div>
           </div>
         </div>
-      </div>
-      <main className="mx-auto max-w-6xl px-5 py-14 sm:px-8 sm:py-20">
-        {[...PARTS, ...(CONTACT ? [["Questions", <p key="c">Write to <a className="link" href={`mailto:${CONTACT}`}>{CONTACT}</a>.</p>] as [string, ReactNode]] : [])].map(([title, text]) => (
-          <section key={title} className="grid gap-x-14 gap-y-3 border-b border-line py-8 first:pt-0 last:border-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]">
-            <h2 className="text-2xl sm:text-3xl">{title}</h2>
-            <div className="max-w-[65ch] space-y-4 text-lg">{text}</div>
-          </section>
-        ))}
+        <div className="panel mt-5 divide-y divide-line px-5 sm:mt-6 sm:px-12">
+          {[...PARTS, ...(CONTACT ? [["Questions", <p key="c">Write to <a className="link" href={`mailto:${CONTACT}`}>{CONTACT}</a>.</p>] as [string, ReactNode]] : [])].map(([title, text]) => (
+            <section key={title} className="grid gap-x-14 gap-y-2.5 py-7 sm:py-9 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.9fr)]">
+              <h2 className="text-xl sm:text-2xl">{title}</h2>
+              <div className="max-w-[65ch] space-y-3 sm:text-lg">{text}</div>
+            </section>
+          ))}
+        </div>
       </main>
-    </>
+    </div>
   );
 }
