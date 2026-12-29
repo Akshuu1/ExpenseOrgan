@@ -39,7 +39,7 @@ The bills are split 697 / 155 / 152, about 70 / 15 / 15 in every language. All b
 | Photos of real receipts | 75 | 60 (80%) | 68 (91%) |
 | Made-up bills | 77 | 56 (73%) | 68 (88%) |
 
-No test bill got a wrong total without a warning beside it. Most languages have only 3 to 15 test bills, too few for a percentage of their own. Arabic is the weakest (5 of 9): the reader itself often loses the amount.
+Read again from the pictures with the finished app, 137 were right, 4 were left blank and 11 were wrong. Of those 11, 9 had a warning about the total and 2 only one about the date or the currency. Most languages have only 3 to 15 test bills, too few for a percentage of their own. Arabic is the weakest (5 of 9): the reader itself often loses the amount.
 
     node ml/train.mjs           # train, print train and validation
     node ml/train.mjs --test    # also open the test part
