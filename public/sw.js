@@ -6,7 +6,7 @@ const ENGINE = `ownly-engine-${asked.get("engine")}`; // the reading engines, ab
 const INBOX = "ownly-inbox";
 const BASE = new URL(self.registration.scope).pathname; // "/" or "/repo-name/"
 
-const PAGES = ["", "home/", "add/", "review/", "transactions/", "transactions/view/", "transactions/edit/", "products/", "products/view/", "products/edit/", "recurring/", "reports/", "import/", "settings/"];
+const PAGES = ["", "privacy/", "home/", "add/", "review/", "transactions/", "transactions/view/", "transactions/edit/", "products/", "products/view/", "products/edit/", "recurring/", "reports/", "import/", "settings/"];
 
 // Save every page and the scripts it needs, so the app opens offline after one visit.
 async function precache() {

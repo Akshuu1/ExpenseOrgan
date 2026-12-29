@@ -159,6 +159,7 @@ export async function eraseAll() {
   const tx = await begin(names, "readwrite");
   names.forEach((n) => tx.objectStore(n).clear());
   await new Promise<void>((ok, no) => { tx.oncomplete = () => ok(); tx.onerror = tx.onabort = () => no(tx.error); });
+  if ("caches" in window) await caches.delete("ownly-inbox").catch(() => false); // bills shared from another app and not read yet
   saves++;
   set({ ...empty(), ready: true });
   channel?.postMessage(1);

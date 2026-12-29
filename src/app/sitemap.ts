@@ -3,7 +3,7 @@ import { SITE } from "@/lib/site";
 
 export const dynamic = "force-static";
 
-/** Only the front page. The screens behind it are empty until someone adds their own records. */
+/** The public pages. The app screens are empty until someone adds their own records. */
 export default function sitemap(): MetadataRoute.Sitemap {
-  return [{ url: `${SITE}/` }];
+  return [{ url: `${SITE}/` }, { url: `${SITE}/privacy/` }];
 }

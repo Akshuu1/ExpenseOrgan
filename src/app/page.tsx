@@ -106,6 +106,7 @@ export default function Landing() {
           <div className="space-y-5 text-lg">
             <p>A bill can show your address, your medicines and your habits. So {BRAND} reads it on your device and keeps it there. No upload, no account, no tracking.</p>
             <p>You can take everything out as a backup file, or delete it all, whenever you like.</p>
+            <p><Link href="/privacy" className="font-semibold underline underline-offset-4">Read the privacy page</Link></p>
           </div>
         </div>
       </section>
@@ -122,7 +123,7 @@ export default function Landing() {
           <div className="rows mt-4">{FAQ.map(([q, a]) => <details key={q}><summary className="flex min-h-14 items-center text-lg font-semibold">{q}</summary><p className="max-w-[62ch] pb-5 text-lg text-soft">{a}</p></details>)}</div>
         </div>
       </section>
-      <footer className="on-field bg-field text-on-field"><div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-8 sm:px-8"><Logo /><p className="text-field-soft">Every bill deserves a record.</p></div></footer>
+      <footer className="on-field bg-field text-on-field"><div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-8 sm:px-8"><Logo /><p className="text-field-soft">Every bill deserves a record.</p><Link href="/privacy" className="inline-flex min-h-11 items-center underline underline-offset-4">Privacy</Link></div></footer>
     </>
   );
 }

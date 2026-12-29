@@ -105,6 +105,7 @@ export default function SettingsPage() {
       <Section title="Delete everything">
         <p className="mb-4">Removes every record, product and original bill from this browser.</p>
         <Button onClick={() => setErase(true)}><Trash2 size={18} aria-hidden />Delete all my data</Button>
+        <p className="mt-6"><Link className="link" href="/privacy">What is kept, and where</Link></p>
       </Section>
       {erase && <Dialog title="Delete everything?" onClose={() => { setErase(false); setWord(""); }}>
         <p>{db.transactions.length} records, {db.products.length} products and {db.docs.length} files will be gone for good. This cannot be undone.</p>
