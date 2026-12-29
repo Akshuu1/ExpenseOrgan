@@ -180,7 +180,7 @@ export function say(text: string, undo?: () => Promise<unknown>) {
 export function Toaster() {
   const t = useSyncExternalStore((f) => { subs.add(f); return () => void subs.delete(f); }, () => toast, () => null);
   return (
-    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center px-4 lg:bottom-6">
+    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-28 z-50 flex justify-center px-4 lg:bottom-6">
       {t && (
         <div key={t.id} className="toast-in pointer-events-auto flex min-h-12 items-center gap-4 rounded-xl bg-ink px-5 py-1.5 text-paper shadow-[0_8px_24px_rgb(12_13_34/0.3)]">
           <span>{t.text}</span>

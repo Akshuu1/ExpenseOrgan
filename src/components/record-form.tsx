@@ -431,7 +431,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
         {attached.length > 0 && <p className="mt-1 text-sm text-soft">Already attached: {attached.map((a) => a.doc.name).join(", ")}</p>}
       </div>
 
-      <div className="sticky bottom-16 z-10 -mx-4 flex items-center justify-between gap-3 border-t border-line bg-paper px-4 py-3 sm:mx-0 lg:bottom-4 lg:rounded-2xl lg:border lg:pl-6 lg:shadow-[0_18px_36px_-18px_var(--lift),0_2px_6px_var(--lift)]">
+      <div className="sticky bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.75rem)] z-10 -mx-1 flex items-center justify-between gap-3 rounded-2xl border border-line bg-paper py-2.5 pr-2.5 pl-4 sm:mx-0 lg:bottom-4 lg:pl-6 shadow-[0_18px_36px_-18px_var(--lift),0_2px_6px_var(--lift)]">
         <span className="num min-w-0 text-xl font-bold">{money_(zero(effective))}</span>
         <div className="flex gap-2">
           <Button onClick={() => router.back()}>Cancel</Button>

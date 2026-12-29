@@ -59,7 +59,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <Link href="/add" className="btn btn-main mb-5 min-h-12"><Plus size={20} aria-hidden />Add record</Link>
         <nav aria-label="Main" className="flex flex-col gap-1">
           {NAV.map(([href, label, Icon]) => (
-            <Link key={href} href={href} aria-current={on(href) ? "page" : undefined} className={cx("flex min-h-11 items-center gap-3 rounded-xl px-3 font-semibold transition-colors", on(href) ? "bg-sky text-on-sky" : "text-soft hover:bg-wash hover:text-ink")}>
+            <Link key={href} href={href} aria-current={on(href) ? "page" : undefined} className={cx("flex min-h-11 items-center gap-3 rounded-xl px-3 font-semibold transition-colors", on(href) ? "bg-ink text-paper" : "text-soft hover:bg-wash hover:text-ink")}>
               <Icon size={20} aria-hidden />{label}
             </Link>
           ))}
@@ -67,7 +67,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <p className="mt-auto flex gap-2.5 px-3 pt-6 pb-2 text-sm text-soft"><LockKeyhole size={17} className="mt-0.5 shrink-0" aria-hidden /><span>Stored only in this browser. <Link className="link" href="/settings">Make a backup</Link></span></p>
       </aside>
 
-      <div className="min-w-0 pb-24 lg:pb-0">
+      <div className="min-w-0 pb-28 lg:pb-0">
         <header className="flex items-center justify-between px-4 pt-3 lg:hidden">
           <Link href="/home" className="flex min-h-11 items-center rounded-lg text-blue"><Logo className="text-xl" /></Link>
           <div className="-mr-2 flex">
@@ -81,13 +81,13 @@ export function Shell({ children }: { children: ReactNode }) {
         </main>
       </div>
 
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <nav aria-label="Main" className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto grid max-w-md grid-cols-5 rounded-[1.75rem] bg-[#14152b] px-1.5 text-[#c3c6e4] shadow-[0_18px_36px_-12px_rgb(12_13_34/0.55)] lg:hidden dark:bg-[#292c50]">
         {[NAV[0], NAV[1], null, NAV[2], NAV[4]].map((n) => {
-          if (!n) return <Link key="add" href="/add" aria-label="Add record" className="m-auto grid size-13 place-items-center rounded-2xl bg-blue text-on-blue shadow-[0_8px_18px_-8px_var(--blue)] transition-transform active:scale-95"><Plus size={26} aria-hidden /></Link>;
+          if (!n) return <Link key="add" href="/add" aria-label="Add record" className="m-auto grid size-13 place-items-center rounded-full bg-yellow text-on-yellow transition-transform active:scale-95"><Plus size={26} strokeWidth={2.5} aria-hidden /></Link>;
           const [href, label, Icon] = n;
           return (
-            <Link key={href} href={href} aria-current={on(href) ? "page" : undefined} className={cx("flex min-h-16 flex-col items-center justify-center gap-0.5 text-sm font-semibold", on(href) ? "text-blue" : "text-soft")}>
-              <Icon size={22} strokeWidth={on(href) ? 2.5 : 2} aria-hidden />{label}
+            <Link key={href} href={href} aria-current={on(href) ? "page" : undefined} className={cx("flex min-h-17 flex-col items-center justify-center gap-1 rounded-2xl text-sm leading-none font-semibold", on(href) && "text-[#fff]")}>
+              <Icon size={22} strokeWidth={on(href) ? 2.5 : 2} className={on(href) ? "text-[#ffe55c]" : ""} aria-hidden />{label}
             </Link>
           );
         })}

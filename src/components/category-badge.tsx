@@ -7,9 +7,12 @@ const BY_GROUP: Record<string, [LucideIcon, string]> = {
   "transport-vehicles": [Car, SKY], "bills-utilities": [Zap, SUN], "health-personal-care": [HeartPulse, ROSE], education: [BookOpen, SKY], travel: [Plane, MINT], "home-living": [House, SKY], "entertainment-subscriptions": [Clapperboard, LILAC], other: [Package, SUN],
 };
 
+/** The icon and tint that stand for a category group. */
+export const categoryLook = (id: string) => BY_GROUP[id.split("/")[0]] ?? [Receipt, SKY];
+
 /** A quick visual cue beside a name. Decoration only: the category is always written out too. */
 export function CategoryBadge({ id, small }: { id: string; small?: boolean }) {
-  const [Icon, look] = BY_GROUP[id.split("/")[0]] ?? [Receipt, SKY];
+  const [Icon, look] = categoryLook(id);
   return <span aria-hidden className={cx("grid shrink-0 place-items-center", look, small ? "size-8 rounded-lg" : "size-11 rounded-xl")}><Icon size={small ? 17 : 21} /></span>;
 }
 

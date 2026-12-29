@@ -10,8 +10,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Bills, spending, warranties and repairs in one place.",
     start_url: `${BASE}/home/`,
     display: "standalone",
-    background_color: "#ffffff",
-    theme_color: "#2336d9",
+    background_color: "#f5f5f9",
+    theme_color: "#f5f5f9",
     icons: [
       { src: `${BASE}/icon-192.png`, sizes: "192x192", type: "image/png" },
       { src: `${BASE}/icon-512.png`, sizes: "512x512", type: "image/png" },

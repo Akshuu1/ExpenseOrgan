@@ -1,4 +1,4 @@
-import { ArrowRight, Bell, CalendarClock, ChartColumn, Check, House, LockKeyhole, Plus, Receipt, Refrigerator, Search, Settings, ShieldCheck } from "lucide-react";
+import { ArrowRight, CalendarClock, ChartColumn, Check, House, LockKeyhole, PenLine, Plus, Receipt, Refrigerator, ScanLine, Search, Settings, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ProductArt } from "@/components/art";
@@ -149,18 +149,22 @@ function Hero() {
     <div role="img" aria-label="A paper fridge invoice next to the app, which shows the month's spending, an unpaid electricity bill and a warranty about to end" className="relative h-[27rem] overflow-hidden rounded-3xl bg-field bg-linear-to-br from-[#2b3fe6] to-[#1b29b0] shadow-[0_24px_40px_-28px_#2336d9] sm:h-[30rem] lg:h-[35rem] dark:from-[#2a39c8] dark:to-[#161f78]">
       <div className="absolute top-7 right-4 w-[15.5rem] rounded-t-[2.25rem] border-[6px] border-b-0 border-[#14152b] bg-canvas px-3 pt-4 pb-40 text-ink shadow-[0_24px_50px_-12px_rgb(8_12_60/0.6)] sm:right-12 sm:w-[18rem] lg:right-6 lg:w-[19rem]">
         <div className="flex items-center justify-between px-1 text-blue"><Logo className="text-base" /><span className="flex gap-2.5 text-soft"><CalendarClock size={17} /><Settings size={17} /></span></div>
-        <div className="mt-3 rounded-2xl bg-field p-3.5 text-on-field">
-          <p className="text-sm text-field-soft">Spent this month</p>
-          <p className="num text-[1.75rem] leading-tight font-extrabold [font-stretch:112%]">{SPENT}</p>
-          <div className="mt-3 flex h-14 items-end gap-1">{[100, 6, 12, 5, 18, 8, 30, 10, 14, 6, 22, 9].map((h, i) => <span key={i} className={`grow-y flex-1 rounded-t-[3px] ${i ? "bg-on-field" : "bg-yellow"}`} style={{ height: `${h}%`, animationDelay: `${0.35 + i * 0.03}s` }} />)}</div>
-        </div>
-        <div className="panel mt-3 px-3 pt-2.5 pb-1">
-          <p className="text-sm font-bold">Needs attention</p>
-          {[[Receipt, "Electricity bill", "Unpaid bill in 2 days"], [ShieldCheck, "Refrigerator 253L", "Warranty ends in 30 days"], [Bell, "House rent", "Expected in 3 days"]].map(([Icon, a, b]) => { const I = Icon as typeof Bell; return <div key={String(a)} className="flex items-center gap-2.5 py-2"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-sun text-on-sun"><I size={16} /></span><span className="min-w-0 text-[0.8125rem] leading-tight"><b className="block">{String(a)}</b><span className="text-soft">{String(b)}</span></span></div>; })}
+        <p className="mt-4 px-1 text-sm text-soft">Spent this month</p>
+        <p className="num px-1 text-[2.1rem] leading-tight font-extrabold [font-stretch:112%]">{SPENT}</p>
+        <svg viewBox="0 0 200 60" className="wipe mt-1 w-full">
+          <path d="M2 34L30 30L52 31L78 24L112 22L132 10L170 8V58H2Z" className="fill-blue opacity-10" /><path d="M2 36L40 31L90 26L140 22L198 20" fill="none" className="stroke-edge" strokeWidth="1.5" strokeDasharray="2 4" />
+          <path d="M2 34L30 30L52 31L78 24L112 22L132 10L170 8" fill="none" className="stroke-blue" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" /><circle cx="170" cy="8" r="4" className="fill-blue" />
+        </svg>
+        <div className="mt-3 grid grid-cols-2 gap-2 text-[0.8125rem] leading-tight font-bold">
+          <div className="row-span-2 flex flex-col justify-between rounded-2xl bg-field p-3 text-on-field"><span className="grid size-9 place-items-center rounded-xl bg-yellow text-on-yellow"><ScanLine size={19} /></span>Upload a bill</div>
+          <div className="space-y-2 rounded-2xl bg-lilac p-3 text-on-lilac"><PenLine size={16} /><p>Type an expense</p></div>
+          <div className="space-y-2 rounded-2xl bg-mint p-3 text-on-mint"><Refrigerator size={16} /><p>Add a product</p></div>
+          <div className="space-y-2 rounded-2xl bg-sun p-3 text-on-sun"><Receipt size={16} /><p>Electricity bill<span className="block font-normal">Unpaid</span></p></div>
+          <div className="space-y-2 rounded-2xl bg-sun p-3 text-on-sun"><ShieldCheck size={16} /><p>Refrigerator<span className="block font-normal">30 days left</span></p></div>
         </div>
       </div>
       <div className="absolute inset-x-0 bottom-0 flex justify-end pr-4 sm:pr-12 lg:pr-6">
-        <div className="flex w-[15.5rem] items-center justify-around border-x-[6px] border-t border-x-[#14152b] border-t-line bg-paper py-2.5 text-soft sm:w-[18rem] lg:w-[19rem]"><House size={20} className="text-blue" /><Receipt size={20} /><span className="grid size-9 place-items-center rounded-xl bg-blue text-on-blue"><Plus size={20} /></span><Refrigerator size={20} /><ChartColumn size={20} /></div>
+        <div className="w-[15.5rem] border-x-[6px] border-[#14152b] px-2 pb-3 sm:w-[18rem] lg:w-[19rem]"><div className="flex items-center justify-around rounded-2xl bg-[#14152b] py-2 text-[#c3c6e4] dark:bg-[#292c50]"><House size={18} className="text-[#ffe55c]" /><Receipt size={18} /><span className="grid size-9 place-items-center rounded-full bg-yellow text-on-yellow"><Plus size={18} /></span><Refrigerator size={18} /><ChartColumn size={18} /></div></div>
       </div>
       <div className="paper-in absolute bottom-3 left-2.5 drop-shadow-[0_14px_18px_rgb(8_12_60/0.4)] sm:bottom-8 sm:left-8 lg:left-4">
         <div className="torn w-[9.25rem] rounded-t-md bg-[#fff] px-3.5 pt-3.5 text-[0.8125rem] text-[#14152b] sm:w-48 sm:px-5 sm:text-[0.9375rem]">

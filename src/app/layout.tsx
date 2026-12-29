@@ -3,7 +3,7 @@ import { BRAND } from "@/lib/brand";
 import { SITE } from "@/lib/site";
 import "./globals.css";
 
-const preview = { url: `${SITE}/preview.png`, width: 1200, height: 630, alt: "A bill, the fridge it paid for, and a reminder that the warranty is ending" };
+const preview = { url: `${SITE}/preview.png`, width: 1200, height: 630, alt: "A paper bill beside the app that keeps it" };
 
 export const metadata: Metadata = {
   title: { default: `${BRAND}: every bill, purchase and warranty in one place`, template: `%s | ${BRAND}` },

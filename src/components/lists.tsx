@@ -46,6 +46,19 @@ export function ReminderRow({ r, currency }: { r: Reminder; currency: string }) 
   );
 }
 
+/** The same reminder as a card, for the row on Home that swipes on a phone. */
+export function ReminderCard({ r, currency }: { r: Reminder; currency: string }) {
+  const Icon = ICON[r.kind];
+  const late = daysBetween(today(), r.date) < 0 && r.kind !== "warranty";
+  return (
+    <Link href={r.href} className={`flex h-full min-h-36 flex-col rounded-3xl p-4 transition-transform duration-200 hover:-translate-y-0.5 ${late ? "bg-rose text-on-rose" : "bg-sun text-on-sun"}`}>
+      <span className="flex items-center justify-between gap-2"><Icon size={22} aria-hidden />{r.amount > 0 && <b className="num text-lg">{money(r.amount, r.currency ?? currency)}</b>}</span>
+      <b className="mt-auto line-clamp-2 pt-3 leading-snug">{r.title}</b>
+      <span className="text-[0.9375rem]">{r.detail} {relative(r.date)}{late ? ", overdue" : ""}</span>
+    </Link>
+  );
+}
+
 export const WARRANTY_TAG: Record<WarrantyStatus, ["green" | "yellow" | "plain" | "pink", string]> = {
   active: ["green", "Active"], expiring: ["yellow", "Ending soon"], expired: ["plain", "Expired"], claim: ["pink", "Claim pending"],
 };
