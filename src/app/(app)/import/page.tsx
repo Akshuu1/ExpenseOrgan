@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { BillRow } from "@/components/lists";
 import { Button, Check, Notice, Page, Pick, say, useBusy } from "@/components/ui";
-import { findDuplicates } from "@/lib/duplicates";
+import { duplicateIds } from "@/lib/duplicates";
 import { buildRows, guessMapping, readSheet, TARGETS, type Mapping, type Target } from "@/lib/import";
 import { allCategories, commit, newId, settingsOf, useDB } from "@/lib/store";
 
@@ -21,7 +21,7 @@ export default function Import() {
     if (!sheet || map.date === undefined || map.total === undefined) return null;
     const rows = buildRows(sheet.rows.slice(1), map, allCategories(db), settingsOf(db).currency, newId);
     const good = rows.flatMap((r) => (r.tx ? [r.tx] : []));
-    const dupes = new Set(good.filter((t) => findDuplicates(db, t).length).map((t) => t.id));
+    const dupes = duplicateIds(db, good);
     return { good, dupes, bad: rows.filter((r) => r.error) };
   }, [sheet, map, db]);
 

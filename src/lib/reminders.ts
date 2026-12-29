@@ -18,6 +18,7 @@ export type Reminder = {
   detail: string;
   date: string;
   amount: number;
+  currency?: string;
   href: string;
   leads: number[]; // remind this many days before
 };
@@ -27,8 +28,8 @@ export function allReminders(s: State, now = today()): Reminder[] {
   const name = (id: string) => s.products.find((p) => p.id === id)?.name ?? "Product";
   const owned = new Set(s.products.filter((p) => p.status === "owned").map((p) => p.id));
   return [
-    ...s.recurring.filter((r) => r.active).map((r): Reminder => ({ id: `r-${r.id}`, kind: "recurring", title: r.title, detail: "Expected", date: r.nextDue, amount: r.amount, href: "/recurring", leads: [r.remindDays] })),
-    ...s.transactions.filter((t) => t.dueDate && owed(t) > 0).map((t): Reminder => ({ id: `b-${t.id}`, kind: "bill", title: t.title, detail: "Unpaid bill", date: t.dueDate, amount: owed(t), href: `/transactions/view?id=${t.id}`, leads: [3] })),
+    ...s.recurring.filter((r) => r.active).map((r): Reminder => ({ id: `r-${r.id}`, kind: "recurring", title: r.title, detail: "Expected", date: r.nextDue, amount: r.amount, currency: r.currency, href: "/recurring", leads: [r.remindDays] })),
+    ...s.transactions.filter((t) => t.dueDate && owed(t) > 0).map((t): Reminder => ({ id: `b-${t.id}`, kind: "bill", title: t.title, detail: "Unpaid bill", date: t.dueDate, amount: owed(t), currency: t.currency, href: `/transactions/view?id=${t.id}`, leads: [3] })),
     ...s.warranties.filter((w) => w.end >= now && owned.has(w.productId)).map((w): Reminder => ({ id: `w-${w.id}`, kind: "warranty", title: name(w.productId), detail: "Warranty ends", date: w.end, amount: 0, href: `/products/view?id=${w.productId}`, leads: w.remindDays })),
     ...s.maintenance.filter((m) => m.nextDue && owned.has(m.productId)).map((m): Reminder => ({ id: `m-${m.id}`, kind: "maintenance", title: `${m.title}, ${name(m.productId)}`, detail: "Service due", date: m.nextDue, amount: 0, href: `/products/view?id=${m.productId}`, leads: [m.remindDays] })),
   ].sort((a, b) => a.date.localeCompare(b.date));

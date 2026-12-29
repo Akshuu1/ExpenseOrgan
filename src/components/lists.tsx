@@ -41,7 +41,7 @@ export function ReminderRow({ r, currency }: { r: Reminder; currency: string }) 
         <b className="block truncate font-semibold">{r.title}</b>
         <span className="block text-[0.9375rem]">{r.detail} {relative(r.date)}{late && r.kind !== "warranty" ? ", overdue" : ""}</span>
       </span>
-      {r.amount > 0 && <b className="num font-semibold">{money(r.amount, currency)}</b>}
+      {r.amount > 0 && <b className="num font-semibold">{money(r.amount, r.currency ?? currency)}</b>}
     </Link>
   );
 }

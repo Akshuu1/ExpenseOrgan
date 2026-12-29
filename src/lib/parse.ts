@@ -88,8 +88,8 @@ const TOTAL = /^\W*(?:\d{1,2} item\(?s?\)?\s+)?(?:(?!sub|gst|vat|tax|qty|net)\w{
 const NOT_TOTAL = /total\s*(\d+\s*%|items?|qty|quantity|savings?|tax|c?s?gst|vat|discount|disc|units|pcs|saving)|item\s*count|qty\s*count|you saved|in words/i;
 const HEADER = /(description|particulars|item|product)/i;
 const HEADER_NUM = /(qty|quantity|rate|price|amount|mrp|total)/i;
-const FEE = /service charge|delivery|shipping|packing|convenience fee|platform fee|handling/i;
-const META = /gstin|invoice|bill no|receipt no|phone|mobile|ph[.:]|tel[.:]|email|@|www\.|address|order (no|id)|customer|fssai|\bpan\b|cin[.:]|date|time|cashier|\btrans[.:]|terminal|table no|state code|consumer|account no|ship to|bill to/i;
+const FEE = /service charge|delivery|shipping|packing|packaging|loading|convenience fee|platform fee|handling/i;
+const META = /gstin|invoice|bill no|receipt no|\b(?:(?:tele)?phone|mobile|mob)\b\s*(?:no\b|number\b|num\b|[.:]|\+|\(?\d{4,})|ph[.:]|tel[.:]|email|@|www\.|address|order (no|id)|customer|fssai|\bpan\b|cin[.:]|date|time|cashier|\btrans[.:]|terminal|table no|state code|consumer|account no|ship to|bill to/i;
 /** Card slips and tills print long reference numbers. Nothing on such a line is ever money. */
 const REFERENCE = /(op[eé]ration|op[eé]raci[oó]n|operazione|transaction|autori[sz]a\w*|authori[sz]ation|approval|auth|reference|ref|rrn|utr|txn|trans|terminal|merchant|batch|trace|stan|slip|member|token)\W{0,3}(num\w*|n[o°º]|nr|code|id|#|:)/iu;
 const FOOTER = /thank|visit again|terms|payment|paid by|upi|card|cash|change|authori[sz]|signature|e\.?\s?&\s?o|exchange|return/i;
@@ -181,6 +181,15 @@ function parseItem(raw: string, hasHsn: boolean, decimals: boolean): Omit<Extrac
     if (!found && nums.length === 2 && nums[0] <= 100_00 && nums[0] % 100 === 0 && nums[0] > 0) {
       [qty, unitPrice, found] = [nums[0] / 100, Math.round(total / (nums[0] / 100)), true];
     }
+    // "0.375 kg  20.00  7.50": weights have three decimals, which amounts do not.
+    const weight = Number(tail.match(/(?:^|\s)(\d{1,3}\.\d{3})(?!\d)/)?.[1] ?? 0);
+    const rate = weight ? nums.find((p) => Math.abs(weight * p - total) <= 1) : undefined;
+    if (rate) [qty, unitPrice, found] = [weight, rate, true];
+    // "2  80.00  10.00  150.00": the third number is money off this row.
+    for (let i = 0; i < nums.length - 2 && !found; i++) for (let j = i + 1; j < nums.length - 1 && !found; j++) {
+      const off = (nums[i] / 100) * nums[j] - total;
+      if (nums[i] > 0 && nums[i] <= 1000_00 && nums[i] % 100 === 0 && off > 0 && nums.some((n, k) => k !== i && k !== j && k < nums.length - 1 && Math.abs(n - off) <= 1)) [qty, unitPrice, found] = [nums[i] / 100, nums[j], true];
+    }
     if (!found && nums.at(-2) === total) found = true; // the same amount twice is one piece
     check = !found;
   }
@@ -270,6 +279,9 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
   let date = "";
   let dueDate = "";
   let period = "";
+  // "Revised invoice ... replaces Invoice No: CR/900"
+  const corrects = english.match(/(?:replaces?|supersedes?|in lieu of|cancels|(?:revision|correction|amendment)\s*(?:of|to|for))\s*(?:the\s*)?(?:original\s*)?(?:tax\s*)?(?:invoice|bill)\s*(?:no|number|#)?\s*[.:#-]*\s*([A-Z0-9][A-Z0-9/-]*\d[A-Z0-9/-]*)/i)?.[1] ?? "";
+  const numbers = new Set<string>();
   const refund = lines.some((l) => REFUND.test(l));
   let refundFor = "";
   for (const l of lines) {
@@ -280,7 +292,8 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
       if (mine && !dateOn(mine)) invoiceNo ||= mine;
     }
     const inv = l.match(/(?:invoice|bill|receipt|order|inv)\s*(?:no|number|num|id|#)?\s*[.:#-]*\s*([A-Z0-9][A-Z0-9/-]*\d[A-Z0-9/-]*)/i);
-    if (inv && inv[1].length > 2 && !dateOn(inv[1]) && inv[1] !== invoiceNo) {
+    if (inv && inv[1].length > 2 && !dateOn(inv[1]) && inv[1] !== invoiceNo && inv[1] !== corrects) {
+      if (/(?:invoice|bill)\s*(?:no|number)\b/i.test(l)) numbers.add(inv[1]);
       // On a refund, a plain "Invoice No" is the bill being refunded.
       if (refund) refundFor ||= inv[1];
       else invoiceNo ||= inv[1];
@@ -325,7 +338,12 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
     else if (DISCOUNT.test(l)) discount += Math.abs(n);
     else if (WITHOUT_TAX.test(l)) subtotal ||= n;
     else if (STRONG_TOTAL.test(l) || TOTAL.test(l)) continue; // weighed in pickTotal
-    else if (TAX.test(l)) gstLines.push(n);
+    else if (TAX.test(l)) {
+      // "CGST 180.00 SGST 180.00" on one line: both halves are tax.
+      const halves = [...l.matchAll(/\b(?:[csi]|ut)\s?gst\b[^\d₹]*(?:[\d.]+\s*%)?[^\d]*(\d[\d,]*\.\d{2})(?!\d)/gi)].map((m) => toPaise(m[1]));
+      if (halves.length > 1) gstLines.push(...halves);
+      else gstLines.push(n);
+    }
   }
   tax = gstLines.reduce((a, b) => a + b, 0) || totalTax;
   if (tax) certainty.tax = "labelled";
@@ -362,7 +380,8 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
         if (!/warranty/i.test(l)) continue;
       }
       const w = l.match(/(\d+)\s*(year|yr|month)s?\b[^\d]*warranty|warranty\s*[:\-]?\s*(\d+)\s*(year|yr|month)/i);
-      if (w && last) {
+      const priced = DECIMAL.test(l) && !!w; // "Extended Warranty 2 Years  1  3999.00" is something bought
+      if (w && last && !priced) {
         last.warrantyMonths ||= Number(w[1] ?? w[3]) * (/month/i.test(w[2] ?? w[4]) ? 1 : 12);
         continue;
       }
@@ -392,7 +411,11 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
         } else if (!/\p{L}{2}/u.test(it.description) || (headerAt < 0 && it.unitPrice === it.total && !it.check && amounts(l).length < 2)) continue; // a scrap, not an item
       }
       it.description = fixSpelling(it.description);
-      items.push({ ...it, ...classifyItem(it.description, bill.categoryId) });
+      const kind = classifyItem(it.description, bill.categoryId);
+      const plan = /extended\s*warranty|warranty\s*(?:plan|pack|extension)|protection\s*plan|\bamc\b/i.test(it.description);
+      if (plan) kind.kind = "service"; // a promise, not a thing to own
+      else if (priced) it.warrantyMonths = Number(w[1] ?? w[3]) * (/month/i.test(w[2] ?? w[4]) ? 1 : 12);
+      items.push({ ...it, ...kind });
     }
     // Delivery, service charge and packing printed under the subtotal are still rows on the bill.
     for (const l of summary) {
@@ -437,7 +460,7 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
   }
   if (!total && items.length) {
     // Only offer the sum when every row checks out. A wrong total is worse than an empty box.
-    if (items.some((i) => i.check || !hasWord(i.description))) issues.push("No printed total was found, and some rows are unclear, so the amount is left empty.");
+    if (items.some((i) => i.check || !hasWord(i.description) || (engine === "ocr" && !decimals && i.total < 10_00))) issues.push("No printed total was found, and some rows are unclear, so the amount is left empty.");
     else {
       total = itemSum - discount + tax + roundOff;
       certainty.total = "guess";
@@ -461,14 +484,38 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
   }
 
   const pay = [["UPI", /\bupi\b|gpay|google pay|phonepe|paytm/i], ["Card", /\bcard\b|\bcarte\b|\bemv\b|visa|mastercard|rupay/i], ["Cash", /\bcash\b(?!\s*(memo|bill))/i], ["Net banking", /net\s*banking|neft|imps/i]] as const;
+  // A payment screen shows one amount and who got it, with no word such as "total".
+  let shop = merchant.value;
+  let payment = false;
+  if (!total && !items.length && /payment (?:successful|completed|done)|transaction successful|paid successfully|money sent|(?:^|\n)\W*paid to\b/i.test(english)) {
+    const paidOut = lines.map((l) => l.match(/^\W{0,2}(?:₹|rs\.?)\s?(\d[\d,]*(?:\.\d{1,2})?)$/i)?.[1]).filter((x): x is string => !!x);
+    if (new Set(paidOut).size === 1) {
+      payment = true;
+      total = toPaise(paidOut[0]);
+      certainty.total = "guess";
+      const at = lines.findIndex((l) => /^\W*paid to\b/i.test(l));
+      const to = at < 0 ? "" : tidy(own[at].replace(/^\W*paid to\W*/i, "")) || tidy(own[at + 1] ?? "");
+      if (hasWord(to)) [shop, certainty.merchant] = [to, "labelled"];
+      const was = issues.findIndex((i) => /^No total/.test(i));
+      if (was >= 0) issues.splice(was, 1);
+      issues.push("This looks like a payment screen, not a bill. If you also have the bill, save only one of them so the money is counted once.");
+    }
+  }
+  // An advance counts only when the printed balance proves it.
+  const amountOn = (re: RegExp) => { const l = lines.find((x) => re.test(x) && lastAmount(x)); return l ? lastAmount(l)! : 0; };
+  const advance = amountOn(/\b(?:advance|deposit|part\s*payment|amount received|already paid)\b/i);
+  const balance = amountOn(/\bbalance\s*(?:due|payable|amount|to pay)?\b/i);
+  const paid = advance && balance && advance + balance === total ? advance : 0;
+  const totals = lines.filter((l) => (STRONG_TOTAL.test(l) || TOTAL.test(l)) && !NOT_TOTAL.test(l) && !SUBTOTAL.test(l) && lastAmount(l)).length;
+  if (!refund && numbers.size + (invoiceNo && !numbers.has(invoiceNo) ? 1 : 0) > 1 && totals >= numbers.size) issues.unshift(`This file seems to hold ${numbers.size} separate bills (${[...numbers].slice(0, 5).join(", ")}). Only one is filled in here, so add the others separately.`);
   const problem = english.match(/^\W*(?:problem|complaint|fault|issue|defect)\s*(?:reported)?\s*[:\-]\s*(.{3,120}?)(?:\s{3,}.*)?$/im)?.[1].trim() ?? "";
   const cover = english.match(/warranty\s+(?:on|for|of)\s+([a-z][a-z &]{2,40}?)\s*[:\-]?\s*(\d{1,3})\s*(month|year|yr)/i) ?? null;
   const repairWarranty = cover ? { months: Number(cover[2]) * (/month/i.test(cover[3]) ? 1 : 12), covers: tidy(cover[1]) } : undefined;
   return {
-    refund, refundFor, problem, repairWarranty,
-    engine, text: original, language, currency, merchant: merchant.value, gstin: text.match(GSTIN)?.[0] ?? "", invoiceNo, date, dueDate, period,
+    refund, refundFor, corrects, paid, problem, repairWarranty,
+    engine, text: original, language, currency, merchant: shop, gstin: text.match(GSTIN)?.[0] ?? "", invoiceNo, date, dueDate, period,
     subtotal, discount, tax, roundOff, total,
-    docType: bill.docType, categoryId: categoryId || UNSORTED,
+    docType: payment ? "Payment" : bill.docType, categoryId: categoryId || UNSORTED,
     payMethod: isUtility ? "" : pay.find(([, re]) => re.test(english))?.[0] ?? "",
     items, certainty, issues,
   };

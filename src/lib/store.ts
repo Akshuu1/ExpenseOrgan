@@ -71,17 +71,25 @@ async function load() {
   }
 }
 
+/** Nothing went wrong and nothing was saved. The message is for the user as it is. */
+export class Refused extends Error {}
+
+/** What must still be true in storage at the moment of saving. Another tab may have got there first. */
+export interface Guard { table: Table; id: string; ok: (row: unknown) => boolean; message: string }
+
 /** Save a group of changes together. Returns a function that undoes all of them. */
-export async function commit(ops: Op[]): Promise<() => Promise<unknown>> {
+export async function commit(ops: Op[], guard?: Guard): Promise<() => Promise<unknown>> {
   if (!ops.length) return async () => {};
   const db = await openDb();
-  const tx = db.transaction([...new Set(ops.map((o) => o.table))], "readwrite");
+  const tx = db.transaction([...new Set([...ops.map((o) => o.table), ...(guard ? [guard.table] : [])])], "readwrite");
   const done = new Promise<void>((ok, no) => {
     tx.oncomplete = () => ok();
     tx.onerror = tx.onabort = () => no(tx.error ?? new Error("Could not save"));
   });
   const undo: Op[] = [];
   const run = async () => {
+    // Checked inside the same transaction, so two tabs can never both pass.
+    if (guard && !guard.ok(await wait(tx.objectStore(guard.table).get(guard.id)))) throw new Refused(guard.message);
     for (const op of ops) {
       const os = tx.objectStore(op.table);
       const id = "put" in op ? op.put.id : op.del;
@@ -91,7 +99,15 @@ export async function commit(ops: Op[]): Promise<() => Promise<unknown>> {
       else os.delete(op.del);
     }
   };
-  await Promise.all([run(), done]);
+  try {
+    await run();
+  } catch (e) {
+    // Without this, the changes made before the failure would still be saved, leaving half a bill.
+    done.catch(() => {});
+    try { tx.abort(); } catch { /* it has already been cancelled */ }
+    throw e instanceof Refused ? e : tx.error ?? e;
+  }
+  await done;
 
   const next = { ...state };
   for (const op of ops) {
@@ -143,6 +159,9 @@ export const useDB = (): State => useSyncExternalStore(subscribe, getState, () =
 export const newId = () => crypto.randomUUID();
 export const allCategories = (s: State): Category[] => [...CATEGORIES, ...s.categories];
 export const settingsOf = (s: State): Settings => s.settings[0] ?? { id: "me", name: "", currency: "INR", onboarded: false };
+
+/** The currency a product was bought in. Changing the main currency later must not turn ₹62,000 into $62,000. */
+export const currencyOf = (s: State, p: Product): string => p.currency ?? s.transactions.find((t) => t.id === p.transactionId)?.currency ?? settingsOf(s).currency;
 
 // ---- Deleting things that own other things ----
 

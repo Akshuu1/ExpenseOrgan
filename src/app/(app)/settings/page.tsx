@@ -8,7 +8,7 @@ import { today } from "@/lib/dates";
 import { download } from "@/lib/files";
 import { CURRENCY_CHOICES } from "@/lib/money";
 import { sampleData } from "@/lib/sample";
-import { allCategories, commit, deleteDocOps, eraseAll, newId, settingsOf, TABLES, useDB, type Op } from "@/lib/store";
+import { currencyOf, allCategories, commit, deleteDocOps, eraseAll, newId, settingsOf, TABLES, useDB, type Op } from "@/lib/store";
 
 const size = (b: number) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
@@ -25,6 +25,14 @@ export default function SettingsPage() {
   const cats = allCategories(db);
   const demo = TABLES.flatMap((t) => db[t].filter((r) => r.id.startsWith("demo-")).map((r): Op => ({ table: t, del: r.id })));
   const put = (p: Partial<typeof me>) => run(async () => say("Saved", await commit([{ table: "settings", put: { ...me, onboarded: true, ...p } }])));
+
+  /** Products and reminders saved before they had their own currency keep the one they were typed in. */
+  const changeCurrency = (currency: string) => run(async () => {
+    const ops: Op[] = [{ table: "settings", put: { ...me, onboarded: true, currency } }];
+    for (const p of db.products) if (!p.currency) ops.push({ table: "products", put: { ...p, currency: currencyOf(db, p) } });
+    for (const r of db.recurring) if (!r.currency) ops.push({ table: "recurring", put: { ...r, currency: me.currency } });
+    say("Saved", await commit(ops));
+  });
 
   useEffect(() => { navigator.storage?.persisted?.().then(setSafe).catch(() => {}); }, []);
 
@@ -49,7 +57,7 @@ export default function SettingsPage() {
       <Section title="You">
         <form className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_auto]" onSubmit={(e) => { e.preventDefault(); void put({ name: name.trim() }); }}>
           <Text label="Name" value={name} onChange={setName} />
-          <Pick label="Main currency" value={me.currency} onChange={(currency) => put({ currency })} options={CURRENCY_CHOICES} />
+          <Pick label="Main currency" value={me.currency} onChange={changeCurrency} options={CURRENCY_CHOICES} />
           <Button type="submit" disabled={busy || name.trim() === me.name}>Save name</Button>
         </form>
         <p className="mt-2 text-sm text-soft">Records keep the currency they were made in. Totals only count your main currency.</p>

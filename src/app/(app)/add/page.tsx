@@ -19,7 +19,7 @@ export default function Add() {
   const initial = {
     ...blankTransaction(settingsOf(db).currency),
     type: purchase ? "purchase" as const : "expense" as const,
-    ...(rec && { title: rec.title, merchant: rec.merchant, categoryId: rec.categoryId, total: rec.amount, recurringId: rec.id }),
+    ...(rec && { title: rec.title, merchant: rec.merchant, categoryId: rec.categoryId, total: rec.amount, ...(rec.currency && { currency: rec.currency }), recurringId: rec.id }),
   };
   return (
     <Page narrow title={rec ? `Record ${rec.title}` : purchase ? "Add a purchase" : "Add an expense"}>

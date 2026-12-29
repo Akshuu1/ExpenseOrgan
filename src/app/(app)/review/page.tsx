@@ -54,7 +54,7 @@ export default function Review() {
       refundOf: x.refund ? findOriginal(db, x.refundFor ?? "", x.merchant) || (old?.refundOf ?? "") : "", merchant: x.merchant, date: x.date, gstin: x.gstin, invoiceNo: x.invoiceNo, dueDate: x.dueDate, period: x.period, categoryId: x.categoryId,
       subtotal: x.subtotal, discount: x.discount, tax: x.tax, roundOff: x.roundOff, total: x.total, payMethod: x.payMethod,
       type: x.refund ? "refund" as const : x.items.some((i) => i.kind === "product" || i.kind === "consumable") ? "purchase" as const : "expense" as const,
-      payStatus: unpaid ? "unpaid" as const : "paid" as const,
+      payStatus: x.paid ? "partial" as const : unpaid ? "unpaid" as const : "paid" as const, amountPaid: x.paid ?? 0,
     }),
   };
 

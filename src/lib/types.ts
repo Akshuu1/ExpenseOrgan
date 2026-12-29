@@ -77,6 +77,7 @@ export type Product = {
   categoryId: string;
   purchaseDate: string;
   price: number;
+  currency?: string; // missing on older ones: see currencyOf
   seller: string;
   transactionId: string;
   itemId: string;
@@ -137,6 +138,7 @@ export type Recurring = {
   merchant: string;
   categoryId: string;
   amount: number;
+  currency?: string; // missing means the main currency
   frequency: Frequency;
   customDays: number;
   start: string;
@@ -176,6 +178,8 @@ export type Extraction = {
   language?: string; // key of LANGUAGES in words.ts
   currency?: string; // printed on the bill; "" or missing when it does not say
   refund?: boolean; // a credit note or refund slip: money coming back
+  corrects?: string; // the invoice number this corrected invoice replaces
+  paid?: number; // an advance already paid, when the bill also prints the balance
   refundFor?: string; // the invoice number it says it refunds
   problem?: string; // what a repair bill says was wrong
   repairWarranty?: { months: number; covers: string }; // a warranty the repair shop gives on its work

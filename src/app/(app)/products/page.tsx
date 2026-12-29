@@ -8,13 +8,12 @@ import { Empty, LinkButton, Page, Section, Tabs, Tag } from "@/components/ui";
 import { daysBetween, pretty, relative, today } from "@/lib/dates";
 import { money } from "@/lib/money";
 import { warrantyStatus, type WarrantyStatus } from "@/lib/reminders";
-import { settingsOf, useDB } from "@/lib/store";
+import { currencyOf, useDB } from "@/lib/store";
 
 const VIEWS = [["all", "Products"], ["warranties", "Warranties"], ["care", "Repairs and servicing"]] as const;
 
 export default function Products() {
   const db = useDB();
-  const { currency } = settingsOf(db);
   const [view, setView] = useState<(typeof VIEWS)[number][0]>("all");
   const [q, setQ] = useState("");
   const add = <LinkButton look="main" href="/products/edit"><Plus size={18} aria-hidden />Add product</LinkButton>;
@@ -48,7 +47,7 @@ export default function Products() {
                   <Link href={`/products/view?id=${p.id}`} className="group block rounded-2xl">
                     <ProductPhoto product={p} className="aspect-[4/3] rounded-2xl" />
                     <span className="mt-3 flex items-start justify-between gap-3"><b className="min-w-0 text-lg leading-snug break-words group-hover:underline">{p.name}</b>{p.status !== "owned" ? <Tag>{p.status === "sold" ? "Sold" : "Disposed"}</Tag> : s && <Tag tone={WARRANTY_TAG[s][0]}>{WARRANTY_TAG[s][1]}</Tag>}</span>
-                    <span className="block text-soft">{[`${p.brand} ${p.model}`.trim(), p.purchaseDate && `bought ${pretty(p.purchaseDate)}`, p.price > 0 && money(p.price, currency)].filter(Boolean).join(", ")}</span>
+                    <span className="block text-soft">{[`${p.brand} ${p.model}`.trim(), p.purchaseDate && `bought ${pretty(p.purchaseDate)}`, p.price > 0 && money(p.price, currencyOf(db, p))].filter(Boolean).join(", ")}</span>
                   </Link>
                 </li>
               );

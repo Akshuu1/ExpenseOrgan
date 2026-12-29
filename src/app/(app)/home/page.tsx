@@ -11,7 +11,7 @@ import { allReminders, dueNow, warrantyStatus } from "@/lib/reminders";
 import { byCategory, inRange, owed, presetRange, spent, trend, type Preset } from "@/lib/reports";
 import { sampleData } from "@/lib/sample";
 import { newestFirst } from "@/lib/search";
-import { allCategories, commit, settingsOf, useDB } from "@/lib/store";
+import { currencyOf, allCategories, commit, settingsOf, useDB } from "@/lib/store";
 
 export default function Home() {
   const db = useDB();
@@ -73,7 +73,7 @@ export default function Home() {
             {later.length ? <div className="-mx-2">{later.map((r) => <ReminderRow key={r.id} r={r} currency={me.currency} />)}</div> : <p className="text-soft">Add rent, internet or subscriptions and they show up here before they are due.</p>}
           </Section>
           <Section className="!mt-0" title="Things you own" action={<Link className="link" href="/products">Products</Link>}>
-            {db.products.length ? <ul className="rows">{[...db.products].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.purchaseDate.localeCompare(a.purchaseDate)).slice(0, 3).map((p) => <li key={p.id}><Link className="group flex min-h-16 items-center gap-3 py-2" href={`/products/view?id=${p.id}`}><ProductPhoto product={p} className="h-12 w-16 shrink-0 rounded-lg" /><span className="min-w-0 flex-1 truncate font-semibold group-hover:underline">{p.name}</span><span className="num text-soft">{p.price ? money(p.price, me.currency) : ""}</span></Link></li>)}</ul> : <p className="text-soft">Track a fridge, phone or bike to keep its warranty and repairs together.</p>}
+            {db.products.length ? <ul className="rows">{[...db.products].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.purchaseDate.localeCompare(a.purchaseDate)).slice(0, 3).map((p) => <li key={p.id}><Link className="group flex min-h-16 items-center gap-3 py-2" href={`/products/view?id=${p.id}`}><ProductPhoto product={p} className="h-12 w-16 shrink-0 rounded-lg" /><span className="min-w-0 flex-1 truncate font-semibold group-hover:underline">{p.name}</span><span className="num text-soft">{p.price ? money(p.price, currencyOf(db, p)) : ""}</span></Link></li>)}</ul> : <p className="text-soft">Track a fridge, phone or bike to keep its warranty and repairs together.</p>}
             {guarded > 0 && <p className="mt-1 text-soft">{guarded} {guarded === 1 ? "warranty" : "warranties"} still running.</p>}
           </Section>
         </div>

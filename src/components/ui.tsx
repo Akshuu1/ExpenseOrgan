@@ -4,7 +4,7 @@ import { X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { symbolOf } from "@/lib/money";
-import { allCategories, getFile, useDB } from "@/lib/store";
+import { allCategories, getFile, Refused, useDB } from "@/lib/store";
 
 export { cx };
 
@@ -196,7 +196,7 @@ export function useBusy() {
     try {
       await fn();
     } catch (e) {
-      say(e instanceof DOMException && e.name === "QuotaExceededError" ? "This device is out of space, so that was not saved." : `That did not work: ${e instanceof Error ? e.message : "unknown error"}`);
+      say(e instanceof Refused ? e.message : e instanceof DOMException && e.name === "QuotaExceededError" ? "This device is out of space, so that was not saved." : `That did not work: ${e instanceof Error ? e.message : "unknown error"}`);
     } finally {
       lock.current = false;
       setBusy(false);

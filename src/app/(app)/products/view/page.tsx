@@ -15,7 +15,7 @@ import { attachOps } from "@/lib/intake";
 import { money, toPaise } from "@/lib/money";
 import { warrantyStatus } from "@/lib/reminders";
 import { costOfOwning } from "@/lib/reports";
-import { allCategories, commit, deleteDocOps, deleteProductOps, deleteWarrantyOps, newId, settingsOf, useDB, type Op, type State } from "@/lib/store";
+import { allCategories, commit, currencyOf, deleteDocOps, deleteProductOps, deleteWarrantyOps, newId, settingsOf, useDB, type Op, type State } from "@/lib/store";
 import type { Claim, Maintenance, Product, Repair, Warranty } from "@/lib/types";
 
 type Open = { kind: "warranty"; row?: Warranty } | { kind: "claim"; warranty: Warranty; row?: Claim } | { kind: "repair"; row?: Repair } | { kind: "plan"; row?: Maintenance } | { kind: "done"; row: Maintenance } | null;
@@ -29,7 +29,7 @@ export default function ViewProduct() {
   const p = db.products.find((x) => x.id === id);
   if (!p) return <Page title="Product"><Empty title="This product is not here" action={<LinkButton href="/products">All products</LinkButton>}>It may have been deleted, or added on another device.</Empty></Page>;
 
-  const { currency } = settingsOf(db);
+  const currency = currencyOf(db, p);
   const m = (n: number) => money(n, currency);
   const cost = costOfOwning(db, p.id);
   const bill = db.transactions.find((t) => t.id === p.transactionId);

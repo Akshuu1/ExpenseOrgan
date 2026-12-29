@@ -40,7 +40,7 @@ export default function ViewTransaction() {
   const made = madeByBill(db, t.id);
   const alsoMade = [...made.products.map((p) => `${p.name} in Products`), ...made.recurring.map((r) => `${r.title} in Recurring`)];
   const remove = (ops: Op[]) => run(async () => { const undo = await commit(ops); router.replace("/transactions"); say(docs.length ? "Record and its original deleted" : "Record deleted", undo); });
-  const read = docs.find((d) => d.extraction); // the bill this record was read from
+  const read = [...docs].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)).find((d) => d.extraction); // the bill this record was read from
   const again = () => run(async () => {
     try {
       router.push(`/review?doc=${await readSavedAgain(read!, t.id, (m, f) => setReading(f === undefined ? m : `${m}, ${Math.round(f * 100)}%`))}`);

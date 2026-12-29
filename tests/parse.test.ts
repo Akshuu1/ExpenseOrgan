@@ -290,3 +290,34 @@ Total Refund  2199.00`;
     expect(parseBill("Shop\nDate: 12/12/2026\nTotal 50.00", "pdf-text").certainty.date).toBe("labelled");
   });
 });
+
+describe("hard bills", () => {
+  const text = (rows: string, more = "") => `Shop\nInvoice No: AB/12\nDate: 10/12/2026\nDescription  Qty  Rate  Amount\n${rows}\n${more}`;
+  it("keeps a smartphone row, and its three IMEI numbers", () => {
+    const x = parseBill(text("Redmi Note 14 Smartphone  3  15000.00  45000.00", "IMEI: 861234050000011, 861234050000022, 861234050000033\nTotal  45000.00"));
+    expect(x.items).toHaveLength(1);
+    expect(x.items[0].serial.split(", ")).toHaveLength(3);
+  });
+  it("treats an extended warranty as something bought, not as the item above it", () => {
+    const x = parseBill(text("Laptop Battery  1  4500.00  4500.00\nExtended Warranty 2 Years  1  3999.00  3999.00", "Total  8499.00"));
+    expect(x.items.map((i) => [i.kind, i.total, i.warrantyMonths])).toEqual([["product", 450000, 0], ["service", 399900, 0]]);
+  });
+  it("reads weights, and discounts printed on the row", () => {
+    const x = parseBill(text("Onion  0.375 kg  20.00  7.50\nGulab Jamun  2  80.00  10.00  150.00", "Total  157.50"));
+    expect(x.items.map((i) => [i.qty, i.unitPrice, i.total, i.check])).toEqual([[0.375, 2000, 750, false], [2, 8000, 15000, false]]);
+  });
+  it("sees an advance only when the balance proves it", () => {
+    expect(parseBill(text("Teak Sofa  1  50000.00  50000.00", "Total  50000.00\nAdvance Paid  10000.00\nBalance Due  40000.00"))).toMatchObject({ total: 5000000, paid: 1000000 });
+    expect(parseBill(text("Teak Sofa  1  50000.00  50000.00", "Total  50000.00\nAdvance Paid  10000.00"))).toMatchObject({ total: 5000000, paid: 0 });
+  });
+  it("recognises a corrected invoice, and several bills in one file", () => {
+    expect(parseBill("Croma\nREVISED TAX INVOICE\nInvoice No: CR/900-R\nThis invoice replaces Invoice No: CR/900\nTotal  7999.00")).toMatchObject({ corrects: "CR/900", invoiceNo: "CR/900-R", total: 799900 });
+    expect(parseBill("Croma\nInvoice No: A/101\nPen  10.00\nTotal  10.00\nBata\nInvoice No: B/102\nShoe  20.00\nTotal  20.00").issues[0]).toMatch(/2 separate bills/);
+  });
+  it("reads a payment screen", () => {
+    expect(parseBill("PhonePe\nPayment Successful\n20 Dec 2026, 07:42 PM\nPaid to: Kirana Corner\n₹500\nTransaction ID: T2612201942337788\nUTR: 635412889001")).toMatchObject({ total: 50000, merchant: "Kirana Corner", date: "2026-12-20", docType: "Payment" });
+  });
+  it("adds both halves of GST printed on one line", () => {
+    expect(parseBill(text("Mixer  1  2360.00  2360.00", "Total  2360.00\nGST Summary: Taxable 2000.00 CGST 180.00 SGST 180.00"))).toMatchObject({ total: 236000, tax: 36000 });
+  });
+});

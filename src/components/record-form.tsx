@@ -4,12 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { classifyItem, isKept, isMonthly } from "@/lib/categories";
-import { addDays, addMonths, nextOccurrence, pretty, today } from "@/lib/dates";
-import { findDuplicates, findRepaired, isMoneyIn as comesBack } from "@/lib/duplicates";
+import { addDays, addMonths, daysBetween, nextOccurrence, pretty, today } from "@/lib/dates";
+import { findDuplicates, findOriginal, findRepaired, isMoneyIn as comesBack, waitingRefunds } from "@/lib/duplicates";
 import { ACCEPT, attachOps } from "@/lib/intake";
 import { CURRENCY_CHOICES, money, symbolOf, toInput, toPaise } from "@/lib/money";
-import { commit, deleteBillAndMadeOps, newId, settingsOf, useDB, type Op } from "@/lib/store";
-import type { Certainty, Extraction, Item, ItemKind, Transaction, TxType } from "@/lib/types";
+import { commit, deleteBillAndMadeOps, deleteTransactionOps, newId, settingsOf, useDB, type Op } from "@/lib/store";
+import type { Certainty, Doc, Extraction, Item, ItemKind, Transaction, TxType } from "@/lib/types";
 import { Amount, Area, Button, CategoryPick, Check, cx, Field, Notice, Pick, say, Text, useBusy } from "./ui";
 
 export const METHODS = ["UPI", "Card", "Cash", "Net banking", "Wallet", "Cheque"];
@@ -57,6 +57,9 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
   const [repairOf, setRepairOf] = useState(oldRepair?.productId ?? "");
   const [notRepair, setNotRepair] = useState(false);
   const [addCover, setAddCover] = useState(true);
+  const [asCorrection, setAsCorrection] = useState(true);
+  const [opened] = useState(() => JSON.stringify(initial));
+  const [warnedStale, setWarnedStale] = useState(false);
   const [refundIsRight, setRefundIsRight] = useState(false);
   const [more, setMore] = useState(!isNew || !!docId);
   const [repeat, setRepeat] = useState<boolean | null>(null); // null: not touched, so use the suggestion
@@ -97,13 +100,20 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
     rows: rows.some((r) => !r.description.trim() || Number.isNaN(paise(r.total)) || !(Number(r.qty) > 0)) ? "Each item needs a name, a quantity and an amount." : "",
   };
   const isMoneyIn = comesBack(t.type);
+  // A corrected invoice takes the place of the first one, or the purchase would be counted twice.
+  const corrected = isNew && !replaces && extraction?.corrects ? db.transactions.find((x) => x.id === findOriginal(db, extraction.corrects!, t.merchant)) : undefined;
+  const oldId = replaces ?? (asCorrection ? corrected?.id : undefined);
+  const oldProducts = oldId ? db.products.filter((p) => p.transactionId === oldId) : [];
+  // Products with a history of their own are kept as they are, never made again from the bill.
+  const keepProducts = oldProducts.length > 0 && (!replaces || oldProducts.some((p) => db.repairs.some((x) => x.productId === p.id) || db.maintenance.some((x) => x.productId === p.id) || db.links.some((x) => x.entity === "product" && x.entityId === p.id)
+    || db.warranties.filter((x) => x.productId === p.id).some((w, n) => n > 0 || w.verified || db.claims.some((c) => c.warrantyId === w.id) || db.links.some((x) => x.entityId === w.id))));
   const original = isMoneyIn ? db.transactions.find((x) => x.id === t.refundOf && x.currency === t.currency) : undefined;
   const alreadyBack = original ? db.transactions.filter((x) => x.refundOf === original.id && x.id !== id && x.id !== replaces).reduce((a, x) => a + x.total, 0) : 0;
   const tooMuchBack = !!original && alreadyBack + zero(effective) > original.total;
   const bad = (tooMuchBack && !refundIsRight) || Object.values(errors).some(Boolean);
   const show = (e: string) => (tried ? e : "");
 
-  const dupes = findDuplicates(db, { id, merchant: t.merchant, date: t.date, total: effective, invoiceNo: t.invoiceNo, type: t.type }, hash, docId).filter((d) => d.transaction.id !== replaces);
+  const dupes = findDuplicates(db, { id, merchant: t.merchant, date: t.date, total: effective, invoiceNo: t.invoiceNo, type: t.type }, hash, docId).filter((d) => d.transaction.id !== replaces && d.transaction.id !== corrected?.id);
   const same = (a: string, b: string) => !!a && !!b && a.toLowerCase().includes(b.toLowerCase().split(" ")[0]);
   const template = db.recurring.find((r) => r.active && !t.recurringId && isNew && (same(t.merchant, r.merchant) || same(r.merchant, t.merchant)));
   const linked = t.recurringId || (template && !notLinked && template.categoryId === t.categoryId ? template.id : "");
@@ -128,15 +138,28 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
       setMore(true);
       return say("A few things need fixing first.");
     }
+    const now = db.transactions.find((x) => x.id === id);
+    if (!isNew && now && JSON.stringify(now) !== opened && !warnedStale) {
+      setWarnedStale(true);
+      return say("This record was changed in another tab after you opened it. Save again to replace that change, or cancel to keep it.");
+    }
     const amountPaid = isMoneyIn || t.payStatus === "paid" ? effective : t.payStatus === "unpaid" ? 0 : paise(amt.paid);
     const tx: Transaction = {
       ...t, recurringId: isMoneyIn ? "" : linked, id, title: t.title.trim(), merchant: t.merchant.trim(), categoryId: t.categoryId || "other/miscellaneous", total: effective, amountPaid, payStatus: isMoneyIn ? "paid" : t.payStatus,
       discount: disc, tax, charges, roundOff: round, subtotal: rows.length ? rowSum : t.subtotal, refundOf: isMoneyIn ? t.refundOf : "",
     };
     const ops: Op[] = [{ table: "transactions", put: tx }];
-    // A new reading of a saved bill takes the place of the old record and of what that one added.
-    if (replaces && db.transactions.some((x) => x.id === replaces)) ops.unshift(...deleteBillAndMadeOps(db, replaces).filter((o) => !(o.table === "recurring" && "del" in o && o.del === linked)));
-    if (replaces) db.transactions.filter((x) => x.refundOf === replaces && x.id !== replaces).forEach((x) => ops.push({ table: "transactions", put: { ...x, refundOf: id } }));
+    // A new reading or a corrected invoice takes the place of the old record. Everything tied to that one moves over.
+    const old = db.transactions.find((x) => x.id === oldId);
+    if (old && oldId) {
+      const gone = keepProducts ? deleteTransactionOps(db, oldId) : deleteBillAndMadeOps(db, oldId);
+      ops.unshift(...gone.filter((o) => !(o.table === "recurring" && "del" in o && o.del === linked) && !(corrected && ["docs", "files", "links"].includes(o.table))));
+      if (corrected) db.links.filter((l) => l.entity === "transaction" && l.entityId === oldId).forEach((l) => ops.push({ table: "links", put: { ...l, entityId: id } })); // both files stay readable
+      if (keepProducts) oldProducts.forEach((p) => ops.push({ table: "products", put: { ...p, transactionId: id, itemId: "" } }));
+      tx.recurringId ||= old.recurringId;
+    }
+    if (!isMoneyIn && !replaces) waitingRefunds(db, tx).filter((x) => x.id !== id).forEach((x) => ops.push({ table: "transactions", put: { ...x, refundOf: id } }));
+    if (oldId) db.transactions.filter((x) => x.refundOf === oldId && x.id !== oldId).forEach((x) => ops.push({ table: "transactions", put: { ...x, refundOf: id } }));
     items.filter((i) => !rows.some((r) => r.id === i.id)).forEach((i) => {
       ops.push({ table: "items", del: i.id });
       db.products.filter((p) => p.itemId === i.id).forEach((p) => ops.push({ table: "products", put: { ...p, itemId: "" } }));
@@ -145,16 +168,25 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
       const qty = Number(r.qty);
       const item: Item = { id: r.id, transactionId: id, line: n + 1, description: r.description.trim(), kind: r.kind, categoryId: r.categoryId || tx.categoryId, qty, unit: r.unit, unitPrice: r.unitPrice ? paise(r.unitPrice) : Math.round(paise(r.total) / qty), discount: r.discount, tax: r.tax, total: paise(r.total) };
       ops.push({ table: "items", put: item });
-      if (r.track === "no" || r.tracked || isMoneyIn) return; // something sent back is not something new to own
+      if (r.track === "no" || r.tracked || isMoneyIn || keepProducts) return; // something sent back is not something new to own
       const count = r.track === "each" ? Math.round(qty) : 1;
       const serials = r.serial.split(",").map((x) => x.trim());
       for (let k = 0; k < count; k++) {
         const pid = newId();
-        ops.push({ table: "products", put: { id: pid, name: count > 1 ? `${item.description} (${k + 1})` : item.description, brand: "", model: "", serial: r.track === "each" ? serials[k] ?? "" : r.serial.trim(), categoryId: item.categoryId, purchaseDate: tx.date, price: r.track === "each" ? Math.round(item.total / qty) : item.total, seller: tx.merchant, transactionId: id, itemId: item.id, status: "owned", notes: "", createdAt: new Date().toISOString() } });
+        ops.push({ table: "products", put: { id: pid, name: count > 1 ? `${item.description} (${k + 1})` : item.description, brand: "", model: "", serial: r.track === "each" ? serials[k] ?? "" : r.serial.trim(), categoryId: item.categoryId, purchaseDate: tx.date, currency: tx.currency, price: r.track === "each" ? Math.round(item.total / qty) : item.total, seller: tx.merchant, transactionId: id, itemId: item.id, status: "owned", notes: "", createdAt: new Date().toISOString() } });
         const months = Number(r.warranty);
         if (months > 0) ops.push({ table: "warranties", put: { id: newId(), productId: pid, provider: tx.merchant, type: "manufacturer", start: tx.date, end: addDays(addMonths(tx.date, months), -1), coverage: "", exclusions: "", verified: false, remindDays: [30, 7, 0] } });
       }
     });
+    // The bill's date is also the day its products were bought and their warranties began.
+    let moved = 0;
+    if (!isNew && now && now.date !== tx.date) for (const p of db.products.filter((x) => x.transactionId === id && x.purchaseDate === now.date)) {
+      ops.push({ table: "products", put: { ...p, purchaseDate: tx.date } });
+      for (const w of db.warranties.filter((x) => x.productId === p.id && x.start === now.date)) {
+        ops.push({ table: "warranties", put: { ...w, start: tx.date, end: addDays(w.end, daysBetween(now.date, tx.date)) } });
+        moved++;
+      }
+    }
     if (docId) {
       const doc = db.docs.find((d) => d.id === docId);
       if (doc) ops.push({ table: "docs", put: { ...doc, status: "saved", replaces: undefined } });
@@ -180,10 +212,12 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
       ops.push({ table: "recurring", put: { id: rid, title: tx.title, merchant: tx.merchant, categoryId: tx.categoryId, amount: tx.total, frequency: "monthly", customDays: 30, start, nextDue: nextOccurrence(start, "monthly", 30, latest), remindDays: 3, active: true } });
     }
 
-    const undo = await commit(ops);
-    const added = isMoneyIn ? 0 : rows.reduce((n, r) => n + (r.track === "no" || r.tracked ? 0 : r.track === "each" ? Math.round(Number(r.qty)) : 1), 0);
+    const undo = await commit(ops, docId
+      ? { table: "docs", id: docId, ok: (d) => (d as Doc | undefined)?.status === "review", message: "This bill was already saved or removed in another tab, so it was not saved again." }
+      : now ? { table: "transactions", id, ok: (x) => JSON.stringify(x) === JSON.stringify(now), message: "This record was changed in another tab just now. Nothing was saved, so check it and save again." } : undefined);
+    const added = isMoneyIn || keepProducts ? 0 : rows.reduce((n, r) => n + (r.track === "no" || r.tracked ? 0 : r.track === "each" ? Math.round(Number(r.qty)) : 1), 0);
     const also = [added > 0 && `${added} in Products`, repeats && "reminder in Recurring"].filter(Boolean).join(", ");
-    say(isNew ? (also ? `Saved. Also added: ${also}` : "Saved") : "Changes saved", undo);
+    say(isNew ? (also ? `Saved. Also added: ${also}` : "Saved") : moved ? `Changes saved. ${moved} warranty ${moved === 1 ? "date" : "dates"} moved with the bill` : "Changes saved", undo);
     const next = docId && db.docs.find((d) => d.status === "review" && d.id !== docId);
     router.replace(next ? `/review?doc=${next.id}` : `/transactions/view?id=${id}${isNew ? "&new=1" : ""}`);
   });
@@ -196,6 +230,13 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
       {!!extraction?.issues.length && (
         <Notice><p className="font-bold">Check before saving</p><ul className="mt-1 list-disc pl-5">{extraction.issues.map((i) => <li key={i}>{i}</li>)}</ul></Notice>
       )}
+      {corrected && (
+        <Notice>
+          <p>This looks like a corrected version of <b>{corrected.title}</b>, {money(corrected.total, corrected.currency)} on {pretty(corrected.date)}.</p>
+          <Check label="Replace that record, so it is counted once. Both files are kept." checked={asCorrection} onChange={setAsCorrection} />
+        </Notice>
+      )}
+      {keepProducts && <Notice>{oldProducts.length === 1 ? "The product" : `The ${oldProducts.length} products`} from the old record, with repairs and warranties, will be kept as they are.</Notice>}
       {dupes.length > 0 && (
         <Notice>
           <p className="font-bold">You may already have this one</p>
@@ -209,7 +250,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
         <Amount currency={t.currency} label="Amount" value={amt.total} onChange={(total) => setAmt({ ...amt, total })} error={show(errors.total)} hint={sure(c?.total) ?? (rows.length && !amt.total ? `The items add up to ${money_(suggested)}` : undefined)} />
         <Pick label="Type" value={t.type} onChange={(v) => up({ type: v as TxType })} options={TYPES} hint={isMoneyIn ? "Taken off your spending." : undefined} />
         {isMoneyIn && <Pick label="Refund for" value={t.refundOf} onChange={(refundOf) => { up({ refundOf }); setRefundIsRight(false); }} options={[["", "Not linked"], ...db.transactions.filter((x) => x.type === "purchase" || x.type === "expense").sort((a, b) => b.date.localeCompare(a.date)).slice(0, 200).map((x) => [x.id, `${pretty(x.date)}, ${x.title}, ${money(x.total, x.currency)}`] as const)]} />}
-        <Text label="Date" type="date" value={t.date} onChange={(date) => up({ date })} error={show(errors.date)} hint={extraction?.engine === "ocr" && c?.date === "guess" ? "Read from a photo. Please compare it with the bill." : sure(c?.date)} />
+        <Text label="Date" type="date" value={t.date} onChange={(date) => up({ date })} error={show(errors.date)} hint={t.date > addDays(today(), 1) ? "This date is in the future. Please check it." : extraction?.engine === "ocr" && c?.date === "guess" ? "Read from a photo. Please compare it with the bill." : sure(c?.date)} />
         <CategoryPick value={t.categoryId} onChange={(categoryId) => up({ categoryId })} />
         <Field label="Merchant or provider" hint={sure(c?.merchant)}>{(a) => <><input className="control" list="merchants" value={t.merchant} onChange={(e) => up({ merchant: e.target.value })} {...a} /><datalist id="merchants">{merchants.map((m) => <option key={m} value={m} />)}</datalist></>}</Field>
         <Pick label="Payment method" value={t.payMethod} onChange={(payMethod) => up({ payMethod })} options={[["", "Not recorded"], ...[...new Set([...METHODS, t.payMethod].filter(Boolean))].map((m) => [m, m] as const)]} />

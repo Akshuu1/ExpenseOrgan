@@ -32,6 +32,17 @@ export function findRepaired(s: State, text: string): string {
   return scored[0]?.score >= 2 && scored[0].score > (scored[1]?.score ?? 0) ? scored[0].id : "";
 }
 
+/** India numbers bills afresh every April, so INV-001 comes round again. */
+const financialYear = (d: string) => (d.slice(5) >= "04-01" ? Number(d.slice(0, 4)) : Number(d.slice(0, 4)) - 1);
+
+/** Refunds that arrived before their bill, waiting to be linked to it. */
+export function waitingRefunds(s: State, bill: Pick<Transaction, "invoiceNo" | "merchant">): Transaction[] {
+  if (!norm(bill.invoiceNo)) return [];
+  const m = norm(bill.merchant);
+  return s.transactions.filter((t) => isMoneyIn(t.type) && !t.refundOf && (!m || !t.merchant || norm(t.merchant) === m)
+    && s.links.some((l) => l.entityId === t.id && norm(s.docs.find((d) => d.id === l.docId)?.extraction?.refundFor ?? "") === norm(bill.invoiceNo)));
+}
+
 /** Records this one might repeat. Only ever a warning; the user decides. */
 export function findDuplicates(s: State, t: Pick<Transaction, "id" | "merchant" | "date" | "total" | "invoiceNo" | "type">, hash = "", docId = ""): Possible[] {
   const sameFile = new Set(hash ? s.docs.filter((d) => d.hash === hash && d.id !== docId).flatMap((d) => s.links.filter((l) => l.docId === d.id && l.entity === "transaction").map((l) => l.entityId)) : []);
@@ -41,8 +52,44 @@ export function findDuplicates(s: State, t: Pick<Transaction, "id" | "merchant" 
     if (isMoneyIn(t.type) !== isMoneyIn(o.type)) return []; // a refund repeats its bill's number on purpose
     const a = norm(t.merchant), b = norm(o.merchant);
     const merchant = !!a && !!b && (a.includes(b) || b.includes(a));
-    if (t.invoiceNo && norm(t.invoiceNo) === norm(o.invoiceNo) && (merchant || o.total === t.total)) return [{ transaction: o, reason: "the same invoice number" }];
-    if (t.total > 0 && o.total === t.total && o.date === t.date && o.type === t.type && (merchant || !a || !b)) return [{ transaction: o, reason: "the same date and amount" }];
+    if (t.invoiceNo && norm(t.invoiceNo) === norm(o.invoiceNo) && (merchant || o.total === t.total) && (o.total === t.total || !t.date || !o.date || financialYear(o.date) === financialYear(t.date))) return [{ transaction: o, reason: "the same invoice number" }];
+    if (t.total > 0 && o.total === t.total && o.date === t.date && (merchant || !a || !b)) return [{ transaction: o, reason: "the same date and amount" }];
     return [];
   });
+}
+
+const DAY = 86_400_000;
+/**
+ * The same check for a whole spreadsheet, looking only at records with the same amount or number.
+ * A bank can post a card payment a few days late, so the same shop and amount up to 3 days earlier also
+ * counts. Each saved record explains only one row, so buying the same thing daily is not a repeat.
+ */
+export function duplicateIds(s: State, txs: Transaction[]): Set<string> {
+  const near = new Map<string, Transaction[]>();
+  const add = (k: string, t: Transaction) => { const list = near.get(k); if (list) list.push(t); else near.set(k, [t]); };
+  for (const t of s.transactions) {
+    add(`${t.date}|${t.total}`, t);
+    add(`=${t.total}`, t);
+    if (t.invoiceNo) add(`#${norm(t.invoiceNo)}`, t);
+  }
+  const used = new Set<string>();
+  const found = new Set(txs.filter((t) => {
+    const transactions = [...(near.get(`${t.date}|${t.total}`) ?? []), ...(t.invoiceNo ? near.get(`#${norm(t.invoiceNo)}`) ?? [] : [])];
+    const same = transactions.length ? findDuplicates({ ...s, transactions }, t) : [];
+    same.forEach((d) => used.add(d.transaction.id));
+    return same.length > 0;
+  }).map((t) => t.id));
+  for (const t of txs) {
+    const shop = norm(t.merchant || t.title);
+    if (found.has(t.id) || !t.date || t.invoiceNo || !shop) continue;
+    const late = near.get(`=${t.total}`)?.find((o) => {
+      const days = (Date.parse(t.date) - Date.parse(o.date)) / DAY;
+      const other = norm(o.merchant);
+      return !used.has(o.id) && days > 0 && days <= 3 && other.length > 2 && (shop.includes(other) || other.includes(shop)) && isMoneyIn(o.type) === isMoneyIn(t.type);
+    });
+    if (!late) continue;
+    used.add(late.id);
+    found.add(t.id);
+  }
+  return found;
 }

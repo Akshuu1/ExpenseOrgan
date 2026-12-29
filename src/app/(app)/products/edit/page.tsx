@@ -7,7 +7,7 @@ import { addDays, addMonths, today } from "@/lib/dates";
 import { blankTransaction } from "@/lib/import";
 import { attachOps } from "@/lib/intake";
 import { toInput, toPaise } from "@/lib/money";
-import { commit, newId, settingsOf, useDB, type Op } from "@/lib/store";
+import { currencyOf, commit, newId, settingsOf, useDB, type Op } from "@/lib/store";
 import type { Product } from "@/lib/types";
 
 export default function EditProduct() {
@@ -30,6 +30,8 @@ function ProductForm({ p }: { p?: Product }) {
   const paise = price.trim() ? toPaise(price) : 0;
   const err = { name: f.name.trim() ? "" : "Give it a name.", price: Number.isNaN(paise) || paise < 0 ? "Use numbers only." : "" };
 
+  const currency = p ? currencyOf(db, p) : settingsOf(db).currency;
+
   const save = () => run(async () => {
     setTried(true);
     if (err.name || err.price) return say("A few things need fixing first.");
@@ -43,7 +45,7 @@ function ProductForm({ p }: { p?: Product }) {
       ops.push({ table: "transactions", put: { ...blankTransaction(settingsOf(db).currency), id: transactionId, type: "purchase", title: f.name.trim(), merchant: f.seller.trim(), date: f.purchaseDate || today(), categoryId, subtotal: paise, total: paise, amountPaid: paise } });
       ops.push({ table: "items", put: { id: itemId, transactionId, line: 1, description: f.name.trim(), kind: "product", categoryId, qty: 1, unit: "", unitPrice: paise, discount: 0, tax: 0, total: paise } });
     }
-    ops.push({ table: "products", put: { ...f, name: f.name.trim(), categoryId, id, price: paise, transactionId, itemId, status: f.status as Product["status"], createdAt: p?.createdAt ?? new Date().toISOString() } });
+    ops.push({ table: "products", put: { ...f, name: f.name.trim(), categoryId, id, price: paise, currency, transactionId, itemId, status: f.status as Product["status"], createdAt: p?.createdAt ?? new Date().toISOString() } });
     if (!p && Number(months) > 0 && f.purchaseDate) ops.push({ table: "warranties", put: { id: newId(), productId: id, provider: f.brand || f.seller, type: "manufacturer", start: f.purchaseDate, end: addDays(addMonths(f.purchaseDate, Number(months)), -1), coverage: "", exclusions: "", verified: false, remindDays: [30, 7, 0] } });
     ops.push(...(await attachOps(files, "product", id)));
     say(p ? "Changes saved" : "Product added", await commit(ops));
@@ -59,7 +61,7 @@ function ProductForm({ p }: { p?: Product }) {
       <Text label="Serial number" value={f.serial} onChange={up("serial")} />
       <Text label="Bought on" type="date" value={f.purchaseDate} onChange={up("purchaseDate")} />
       <Text label="Bought from" value={f.seller} onChange={up("seller")} />
-      <Amount currency={settingsOf(db).currency} label="Price" value={price} onChange={setPrice} error={tried ? err.price : ""} />
+      <Amount currency={currency} label="Price" value={price} onChange={setPrice} error={tried ? err.price : ""} />
       {!p && <Text label="Warranty, in months" inputMode="numeric" value={months} onChange={(v) => setMonths(v.replace(/\D/g, "").slice(0, 3))} hint="Leave empty if there is none." />}
       {p && <Pick label="Status" value={f.status} onChange={up("status")} options={[["owned", "I own it"], ["sold", "Sold"], ["disposed", "Thrown away or given away"]]} hint="Reminders stop once you no longer own it." />}
       <Area wrap="sm:col-span-2" label="Notes" value={f.notes} onChange={up("notes")} />

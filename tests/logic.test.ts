@@ -4,7 +4,7 @@ import { allocate, money, toPaise } from "@/lib/money";
 import { byCategory, costOfOwning, inRange, presetRange, spent, trend } from "@/lib/reports";
 import { parseQuery, runQuery } from "@/lib/search";
 import { dueNow, toCalendar, allReminders, warrantyStatus } from "@/lib/reminders";
-import { findDuplicates, findOriginal, findRepaired } from "@/lib/duplicates";
+import { duplicateIds, findDuplicates, findOriginal, findRepaired } from "@/lib/duplicates";
 import { buildRows, guessMapping, parseCsv } from "@/lib/import";
 import { safeCell, toCsv } from "@/lib/export";
 import { sampleData } from "@/lib/sample";
@@ -155,5 +155,20 @@ describe("linking a new bill to what is already there", () => {
     expect(findRepaired(own(product("a", "Samsung Refrigerator 1"), product("b", "Samsung Refrigerator 2")), text)).toBe("");
     expect(findRepaired(own(product("a", "Samsung Refrigerator 1"), product("b", "Samsung Refrigerator 2", { serial: "RT28X99120" })), `${text}\nS/N RT28X99120`)).toBe("b");
     expect(findRepaired(own(product("a", "Samsung Refrigerator", { status: "sold" })), text)).toBe("");
+  });
+});
+
+describe("duplicates over time", () => {
+  const old = { ...s.transactions[0], id: "old", type: "purchase" as const, merchant: "Vijay Sales", invoiceNo: "INV-001", date: "2025-05-10", total: 129900 };
+  const db = { ...s, transactions: [old] };
+  it("allows an invoice number to come round again in a new financial year", () => {
+    expect(findDuplicates(db, { ...old, id: "n", date: "2026-06-12", total: 249900 })).toEqual([]);
+    expect(findDuplicates(db, { ...old, id: "n", date: "2025-06-12", total: 249900 })).toHaveLength(1);
+  });
+  it("matches a bank statement row to a saved purchase", () => {
+    const row = { ...old, id: "n", type: "expense" as const, merchant: "VIJAY SALES BLR", invoiceNo: "" };
+    expect([...duplicateIds(db, [row, { ...row, id: "m", total: 5 }])]).toEqual(["n"]);
+    const late = (id: string, date: string) => ({ ...row, id, date });
+    expect([...duplicateIds(db, [late("a", "2025-05-11"), late("b", "2025-05-12"), late("c", "2025-05-20")])]).toEqual(["a"]); // one purchase explains one row
   });
 });

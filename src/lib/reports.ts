@@ -2,7 +2,7 @@ import { groupOf } from "./categories";
 import { addDays, addMonths, endOfMonth, MONTHS, pretty, startOfMonth, startOfWeek, today } from "./dates";
 import { allocate } from "./money";
 import type { Category, Item, Transaction } from "./types";
-import type { State } from "./store";
+import { currencyOf, type State } from "./store";
 
 export type Range = { from: string; to: string };
 
@@ -121,7 +121,7 @@ export function costOfOwning(s: State, productId: string) {
     ...s.repairs.filter((r) => r.productId === productId).map((r) => r.transactionId),
     ...s.maintenance.filter((m) => m.productId === productId).flatMap((m) => m.history.map((h) => h.transactionId)),
   ]);
-  const care = s.transactions.filter((t) => ids.has(t.id)).reduce((a, t) => a + t.total, 0);
+  const care = s.transactions.filter((t) => ids.has(t.id) && (!p || t.currency === currencyOf(s, p))).reduce((a, t) => a + t.total, 0);
   return { price: p?.price ?? 0, care, total: (p?.price ?? 0) + care };
 }
 
