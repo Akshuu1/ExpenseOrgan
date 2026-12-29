@@ -42,6 +42,8 @@ export function findCurrency(text: string, language = ""): { code: string; guess
   if (language[0] === "z" && /元/.test(text)) return sure(/統一|臺|台灣|統編/.test(text) ? "TWD" : "CNY");
   if (/\d\s?kr\b|\bkr\.?\s?\d/i.test(text)) return sure(language === "sv" ? "SEK" : /\bmva\b|norge|oslo/i.test(flat) ? "NOK" : "DKK");
   if ((text.match(/\bR\s?\d[\d\s]*\.\d{2}\b/g)?.length ?? 0) > 1) return sure("ZAR");
+  // Malay and Indonesian look alike, but only rupiah are written "23.000", with no cents anywhere.
+  if (language === "ms" && (text.match(/(?<![\d.,])\d{1,3}(?:\.\d{3})+(?![\d.,])/g)?.length ?? 0) > 1 && !/\d[.,]\d{2}(?!\d)/.test(text)) return { code: "IDR", guess: true };
   return { code: usual, guess: usual !== "" };
 }
 

@@ -39,6 +39,7 @@ function split(): Map<string, Part> {
 }
 
 const where = split();
+if (process.argv[4]) writeFileSync(process.argv[4], JSON.stringify(Object.fromEntries(where)));
 const parts: Record<Part, object[]> = { train: [], validation: [], test: [] };
 const ids = new Map<string, number>();
 for (const b of bills) {

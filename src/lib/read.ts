@@ -380,6 +380,8 @@ async function ocr(pages: (Blob | HTMLCanvasElement)[], progress: Progress, chos
       const page = (await pictures("paper"))[0];
       const seen = await look(page);
       if (!seen.latin && !readable(best)) scripts = [...new Set([seen.language, ...OTHER_SCRIPTS])].filter(Boolean);
+      // "TAX INVOICE" on a Thai bill reads as English, and the rest of it as nonsense. Give its own letters a try.
+      else if (seen.language && !foreign(best)) scripts = [seen.language];
       // Receipts are tall. A wide one is probably on its side, whatever the check says.
       const turns = [...new Set([seen.degrees, ...(page.width > page.height * 1.2 ? [90, 270] : []), ...(readable(best) ? [] : [180])])].filter(Boolean);
       for (const t of turns) {
@@ -393,14 +395,14 @@ async function ocr(pages: (Blob | HTMLCanvasElement)[], progress: Progress, chos
       }
     }
     let found = foreign(best);
-    if (!chosen && !found && !readable(best)) {
+    if (!chosen && !found && scripts.length) {
       for (const [i, id] of scripts.entries()) {
         message = `Trying other languages, ${i + 1} of ${scripts.length}`;
         progress(message);
         language = id;
         if (!(await change(id))) continue;
         const own = await read("paper");
-        if (billWords(own.text, id) < 2) continue;
+        if (billWords(own.text, id) < 2 || (readable(best) && trust(own) < trust(best))) continue;
         [best, found] = [own, id];
         break;
       }
