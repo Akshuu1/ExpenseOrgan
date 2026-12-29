@@ -1,6 +1,6 @@
 import type { Lesson } from "./classifier";
 import { parseBill, type TotalModel } from "./parse";
-import { chances, type Choice, type Example, examOf, learn, type Weights } from "./ranker";
+import { chances, type Choice, type Example, learn, type Weights } from "./ranker";
 import shipped from "./total-model.json";
 import type { Doc, Item, Settings, Transaction, DocLink } from "./types";
 
@@ -12,11 +12,12 @@ type Saved = { docs: Doc[]; links: DocLink[]; transactions: Transaction[]; items
 
 const START = shipped.weights as Weights;
 const NAMES = Object.keys(START);
-/** Real receipts the model was never trained on. What it learns from one person must not make these worse. */
+/** Bills the model was never trained on, in every language. What it learns from one person must not harm these. */
 const EXAM: Example[] = shipped.exam.map((e) => ({ right: e.right, choices: e.choices.map((c) => c.map((i) => NAMES[i])) }));
 export const REPORT = shipped.report;
 const LATEST = 200;
 const GROUPS = 5;
+const CERTAIN = 0.9;
 
 /** The model as parse.ts uses it: another total than the rules chose, but only when it is sure enough. */
 export const modelWith = (w: Weights = START): TotalModel => (choices, rule) => {
@@ -24,8 +25,9 @@ export const modelWith = (w: Weights = START): TotalModel => (choices, rule) => 
   const p = chances(choices.map((c) => c.clues), w);
   const best = p.indexOf(Math.max(...p));
   const total = choices[best].value;
-  if (total === rule.total) return p[best] >= 0.9 ? { total, sure: true } : undefined;
-  return p[best] >= shipped.sure ? { total, sure: p[best] >= 0.9 } : undefined;
+  if (total === rule.total) return p[best] >= CERTAIN ? { total, sure: true } : undefined;
+  // Against rules that found several proofs, the model must be nearly certain. It may not know the bill's language.
+  return p[best] >= (rule.sure ? CERTAIN : shipped.sure) ? { total, sure: p[best] >= CERTAIN } : undefined;
 };
 
 export type Lessons = {
@@ -54,6 +56,17 @@ function exampleOf(doc: Doc, total: number): Example | null {
   return known.get(total)!;
 }
 
+/** The answer the app would give: the model's when it is sure enough, else the one of the rules. -1 is an empty box. */
+export function answerTo(e: Example, w: Weights): number {
+  const p = chances(e.choices, w), best = p.indexOf(Math.max(...p));
+  const rule = e.choices.findIndex((c) => c.some((x) => x.startsWith("the rules ")));
+  return p[best] >= (rule >= 0 && e.choices[rule].includes("the rules are sure") ? CERTAIN : shipped.sure) ? best : rule;
+}
+const examine = (rows: Example[], w: Weights) => {
+  const given = rows.map((e) => [answerTo(e, w), e.right]);
+  return { right: given.filter(([a, b]) => a === b).length, wrong: given.filter(([a, b]) => a !== b && a >= 0).length };
+};
+
 const study = (rows: Example[]) => learn(rows, START, { rounds: 15, rate: 0.15, hold: 0.05 });
 
 /**
@@ -63,11 +76,13 @@ const study = (rows: Example[]) => learn(rows, START, { rounds: 15, rate: 0.15, 
 export function lessonsFrom(rows: Example[]): Omit<Lessons, "corrected"> {
   const groups = rows.length < 2 ? 0 : Math.min(GROUPS, rows.length);
   const w = rows.length ? study(rows) : START;
-  const exam = { of: EXAM.length, before: examOf(EXAM, START), after: examOf(EXAM, w) };
-  const before = groups ? examOf(rows, START) : 0;
+  const was = examine(EXAM, START), now = examine(EXAM, w);
+  const exam = { of: EXAM.length, before: was.right, after: now.right };
+  const before = groups ? examine(rows, START).right : 0;
   let after = 0;
-  for (let g = 0; g < groups; g++) after += examOf(rows.filter((_, i) => i % groups === g), study(rows.filter((_, i) => i % groups !== g)));
-  const used = rows.length > 0 && exam.after >= exam.before && after >= before;
+  for (let g = 0; g < groups; g++) after += examine(rows.filter((_, i) => i % groups === g), study(rows.filter((_, i) => i % groups !== g))).right;
+  // A wrong amount is worse than an empty box: not one more of those, and at most 2% fewer right ones.
+  const used = rows.length > 0 && now.wrong <= was.wrong && now.right >= was.right - EXAM.length * 0.02 && after >= before;
   const newClues = Object.keys(w).map((c) => [c, w[c] - (START[c] ?? 0)] as const).filter(([c, d]) => d > 0.05 && /^(w|b|up):.*\p{L}{3}/u.test(c)).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([c]) => c.slice(c.indexOf(":") + 1));
   return { bills: rows.length, checked: groups ? rows.length : 0, before, after, exam, used, weights: used ? w : START, newClues };
 }

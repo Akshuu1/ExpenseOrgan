@@ -46,7 +46,7 @@ export function learn(examples: Example[], start: Weights, { rounds = 30, rate =
         const off = (i === right ? 1 : 0) - p;
         if (Math.abs(off) > 1e-4) for (const c of choices[i]) w[c] = (w[c] ?? 0) + step * off;
       });
-      for (const c of new Set(choices.flat())) w[c] -= step * hold * (w[c] - (start[c] ?? 0));
+      for (const c of new Set(choices.flat())) w[c] = (w[c] ?? 0) - step * hold * ((w[c] ?? 0) - (start[c] ?? 0));
     }
   }
   return w;

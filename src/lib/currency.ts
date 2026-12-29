@@ -22,6 +22,10 @@ const DOLLARS: [string, RegExp][] = [
   ["AUD", /australia|\bABN\b|sydney|melbourne|\bNSW\b/i], ["NZD", /new zealand|auckland/i], ["CAD", /canada|\bHST\b|\bPST\b|ontario|toronto|quebec|\bTVQ\b/i], ["SGD", /singapore/i], ["HKD", /hong ?kong|香港/i], ["TWD", /taiwan|統一編號|統編/i],
 ];
 
+const INDONESIAN = /\b(indonesia|jakarta|bandung|surabaya|kembali|tunai|pajak|pb1|nasi|ayam|goreng|kopi|susu|es teh|roti|bakso|mie|go-?pay|ovo|bca|mandiri|bri)\b/i;
+/** "72.000" is seventy-two thousand when several amounts look like that and none on the bill has cents. */
+export const pointsAreThousands = (text: string) => (text.match(/(?<![\d.,])\d{1,3}(?:\.\d{3})+(?![\d.,])/g)?.length ?? 0) > 1 && !/\d[.,]\d{2}(?![\d.]|\s?%)/.test(text);
+
 export function findCurrency(text: string, language = ""): { code: string; guess: boolean } {
   const sure = (code: string) => ({ code, guess: false });
   const flat = plain(text);
@@ -43,7 +47,7 @@ export function findCurrency(text: string, language = ""): { code: string; guess
   if (/\d\s?kr\b|\bkr\.?\s?\d/i.test(text)) return sure(language === "sv" ? "SEK" : /\bmva\b|norge|oslo/i.test(flat) ? "NOK" : "DKK");
   if ((text.match(/\bR\s?\d[\d\s]*\.\d{2}\b/g)?.length ?? 0) > 1) return sure("ZAR");
   // Malay and Indonesian look alike, but only rupiah are written "23.000", with no cents anywhere.
-  if (language === "ms" && (text.match(/(?<![\d.,])\d{1,3}(?:\.\d{3})+(?![\d.,])/g)?.length ?? 0) > 1 && !/\d[.,]\d{2}(?!\d)/.test(text)) return { code: "IDR", guess: true };
+  if ((language === "ms" || !usual || language === "en") && pointsAreThousands(text) && (language === "ms" || INDONESIAN.test(flat))) return { code: "IDR", guess: true };
   return { code: usual, guess: usual !== "" };
 }
 

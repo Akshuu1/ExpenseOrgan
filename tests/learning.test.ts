@@ -39,7 +39,7 @@ describe("learning from saved bills", () => {
     expect(parseBill(unseen, "ocr", "", modelWith()).total).not.toBe(12500);
     const x = lessonsOf(db(8));
     expect(x).toMatchObject({ bills: 8, corrected: 8, before: 0, after: 8, used: true });
-    expect(x.exam.after).toBeGreaterThanOrEqual(x.exam.before);
+    expect(x.exam.after).toBeGreaterThanOrEqual(x.exam.before - 1);
     expect(x.newClues.join(" ")).toContain("settle");
     expect(parseBill(unseen, "ocr", "", totalModel(db(8))).total).toBe(12500);
   });
@@ -62,4 +62,19 @@ describe("learning categories", () => {
     expect(classifyItem("Zorbix Fluxer XL", "", lessons).categoryId).toBe("health-personal-care/medical");
     expect(classifyItem("Basmati rice 5kg", "", lessons)).toEqual(classifyItem("Basmati rice 5kg"));
   });
+});
+
+it("never turns a weight into a non-number, even when a clue is new and the answer already certain", () => {
+  const w = learn([{ choices: [["sure"], ["new", "no"]], right: 0 }], { sure: 20, no: -20 }, { rounds: 5 });
+  expect(Object.values(w).every(Number.isFinite)).toBe(true);
+});
+
+it("leaves an amount alone that the rules can prove, unless the model is nearly certain", () => {
+  const he = "קפה המרכז\nתאריך: 20/02/2024\nסלט ירוק    42.00\nקפה הפוך    22.00\nסה\"כ לתשלום    64.00 ₪\nמזומן    100.00\nעודף    36.00";
+  expect(parseBill(he, "ocr", "he", modelWith()).total).toBe(6400);
+});
+it("calls a total a guess when only an unsure model speaks for it", () => {
+  const text = "Ph bò tái    70.000\nBún ch    115.000\nTng cng    185.000 đ\nTiên mt    200.000";
+  expect(parseBill(text, "ocr", "", () => ({ total: 20000000, sure: false })).certainty.total).toBe("guess");
+  expect(parseBill(text, "ocr", "", () => ({ total: 18500000, sure: true })).certainty.total).toBe("labelled");
 });

@@ -1,7 +1,7 @@
 import { classifyBill, classifyItem, isKept, UNSORTED } from "./categories";
 import type { Choice } from "./ranker";
 import { suggestSpelling, topicOf } from "./spelling";
-import { dropSigns, findCurrency, THOUSANDTHS, WHOLE } from "./currency";
+import { dropSigns, findCurrency, THOUSANDTHS, WHOLE, pointsAreThousands } from "./currency";
 import { makeDate, MONTHS } from "./dates";
 import { money, toPaise } from "./money";
 import { datesToEnglish, findLanguage, fixSpelling, plainDigits, toEnglish } from "./words";
@@ -43,7 +43,7 @@ function spaceOut(text: string, language: string): string {
 
 /** "Rp 25.000" is twenty-five thousand, and "KD 1.250" is one and a quarter. */
 function plainGroups(text: string, currency: string): string {
-  if (WHOLE.has(currency)) return text.replace(/(?<![\d,.])(\d{1,3}(?:\.\d{3})+)(?:,00)?(?![\d,.])/g, (_, n: string) => n.replaceAll(".", ""));
+  if (WHOLE.has(currency) || (!currency && pointsAreThousands(text))) return text.replace(/(?<![\d,.])(\d{1,3}(?:\.\d{3})+)(?:,00)?(?![\d,.])/g, (_, n: string) => n.replaceAll(".", ""));
   if (THOUSANDTHS.has(currency)) return text.replace(/(?<![\d.])(\d[\d,]*\.\d{3})(?![\d.])/g, (n) => Number(n.replaceAll(",", "")).toFixed(2));
   return text;
 }
@@ -661,9 +661,13 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
   const sums = [subtotal ? (taxInside ? subtotal : subtotal - discount + tax + roundOff + charges) : 0, items.reduce((a, i) => a + i.total, 0) - discount + roundOff] as const;
   const picked = pickTotal(summary, decimals, ...sums, tax);
   const believed = model?.(totalChoices(lines, decimals, picked, ...sums, tax), picked);
+  // The model's own idea, and it is not certain: fill it in, but as a guess, so that a second reading gets its chance.
+  const unsure = !!believed && !believed.sure && believed.total !== picked.total;
   if (believed) Object.assign(picked, believed);
-  let total = bare?.total ?? picked.total;
-  if (total) certainty.total = "labelled";
+  // Rows that add up by themselves are often the sum before tax. The model may know the larger, final amount.
+  const beforeTax = !!bare && !!believed && believed.total > bare.total && believed.total <= bare.total * 1.5;
+  let total = bare && !beforeTax ? bare.total : picked.total;
+  if (total) certainty.total = unsure && total === believed?.total ? "guess" : "labelled";
   if (decimals && subtotal % 100 === 0 && total && Math.abs(subtotal / 100 - total) <= 100) subtotal /= 100; // its point was lost
   // A row cannot cost far more than the whole bill. Either its decimal point was lost, or it is not a row.
   if (total) for (const i of [...items]) {
@@ -703,7 +707,7 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
   if (guessed && currency) issues.push(`The currency is not printed clearly. ${currency} is our guess from the language, so please check it.`);
   if (!currency && language !== "en") issues.push("The currency was not clear, so your main one is filled in. Please check it.");
   if (language !== "en" && subtotal && total && subtotal !== total && Math.abs(subtotal - discount + tax + roundOff + charges - total) > 5) subtotal = 0; // a row of the tax table, not a subtotal
-  if (bare?.items.some((i) => !i.name)) issues.push("Some item names could not be read, but the numbers were: each quantity times its rate, and the total, are right. Please type in the names.");
+  if (bare?.items.some((i) => !i.name)) issues.push(`Some item names could not be read, but the numbers were: each quantity times its rate${beforeTax ? " is" : ", and the total, are"} right. Please type in the names.`);
   if (!merchant.value) issues.push("The shop or provider name was not clear.");
   const part = !date && engine === "ocr" ? lines.map(findPartDate).find(Boolean) : null;
   if (part?.date) [date, certainty.date] = [part.date, "guess"];

@@ -321,3 +321,10 @@ describe("hard bills", () => {
     expect(parseBill(text("Mixer  1  2360.00  2360.00", "Total  2360.00\nGST Summary: Taxable 2000.00 CGST 180.00 SGST 180.00"))).toMatchObject({ total: 236000, tax: 36000 });
   });
 });
+
+it("a bill without cents or a currency sign: 72.000 is seventy-two thousand", () => {
+  const x = parseBill("NASI AYAM 48.000\nES KOPI SUSU 24.000\nTotal 72.000\nGoPay 72.000", "ocr");
+  expect([x.total, x.currency]).toEqual([7200000, "IDR"]);
+  // With cents on the bill, the point stays a point.
+  expect(parseBill("Cheese 1.250 kg\nHam 2.500 kg\nTotal 12.75", "ocr").total).toBe(1275);
+});

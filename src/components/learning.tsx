@@ -42,7 +42,7 @@ export function Learning() {
               <Score label="After learning" right={x.after} of={x.checked} strong />
               <p className="text-sm text-soft">
                 {x.used
-                  ? `Each bill was checked with a model that learned only from the others. Safety check passed: on ${x.exam.of} other receipts it still gets ${x.exam.after} right (${x.exam.before} before).`
+                  ? `Each bill was checked with a model that learned only from the others. Safety check passed: on ${x.exam.of} other bills it gets ${x.exam.after} right (${x.exam.before} before), with no new wrong amounts.`
                   : "What it learned did not pass the safety check, so the original model is still in use."}
               </p>
               {x.used && x.newClues.length > 0 && <div className="flex flex-wrap items-center gap-2"><span className="text-sm text-soft">Words it now trusts more</span>{x.newClues.map((c) => <Tag key={c}>{c}</Tag>)}</div>}
@@ -51,10 +51,10 @@ export function Learning() {
         </>
       )}
       <div className="mt-6 grid gap-4">
-        <h3 className="font-bold">Test on {REPORT.test.receipts} real receipts from shops it had never seen</h3>
+        <h3 className="font-bold">Test on {REPORT.test.receipts} bills from shops it had never seen</h3>
         <Score label="Written rules alone" right={REPORT.test.rules} of={REPORT.test.receipts} />
         <Score label="Rules and trained model" right={REPORT.test.together} of={REPORT.test.receipts} strong />
-        <p className="text-sm text-soft">Trained on {REPORT.train.receipts} receipts and tuned on {REPORT.validation.receipts} more. These were printed shop receipts in English, so handwritten bills will do worse.</p>
+        <p className="text-sm text-soft">Trained on {REPORT.train.receipts} bills in {REPORT.languages} languages. {REPORT.photos.receipts} of the test bills were photos of real receipts, and it got {REPORT.photos.together} of those right. The rest were made by a computer. Handwritten bills will do worse.</p>
       </div>
     </Section>
   );

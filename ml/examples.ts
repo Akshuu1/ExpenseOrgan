@@ -48,19 +48,22 @@ for (const b of bills) {
   let choices: Choice[] = [], rule = 0;
   const x = parseBill(read.text, "ocr", !read.language || read.language === "en" ? "" : read.language, (c, r) => { choices = c; rule = r.total; return undefined; });
   parts[where.get(b.id)!].push({
-    set: b.set, language: b.language, real: b.real,
+    shop: b.shop, set: b.set, language: b.language, real: b.real,
     right: choices.findIndex((c) => c.value === answer), // -1: the reader lost the amount, so no choice can be right
     rule: choices.findIndex((c) => c.value === rule),
     before: x.total === answer,
     choices: choices.map((c) => c.clues.map((k) => ids.get(k) ?? (ids.set(k, ids.size), ids.size - 1))),
   });
 }
-// A clue seen on one or two bills is chance, or somebody's name. It does not leave this script.
-const seen = new Map<number, number>();
-type Row = { choices: number[][] };
-for (const e of Object.values(parts).flat() as Row[]) for (const c of new Set(e.choices.flat())) seen.set(c, (seen.get(c) ?? 0) + 1);
-const kept = [...ids].filter(([, i]) => (seen.get(i) ?? 0) >= 3);
+// A clue from a handful of shops is chance, or somebody's name. It does not leave this script.
+const seen = new Map<number, Set<string>>();
+type Row = { shop?: string; choices: number[][] };
+for (const e of Object.values(parts).flat() as Row[]) for (const c of new Set(e.choices.flat())) seen.set(c, (seen.get(c) ?? new Set()).add(e.shop!));
+const kept = [...ids].filter(([, i]) => (seen.get(i)?.size ?? 0) >= 8);
 const to = new Map(kept.map(([, i], n) => [i, n]));
-for (const e of Object.values(parts).flat() as Row[]) e.choices = e.choices.map((c) => c.filter((k) => to.has(k)).map((k) => to.get(k)!));
+for (const e of Object.values(parts).flat() as Row[]) {
+  delete e.shop;
+  e.choices = e.choices.map((c) => c.filter((k) => to.has(k)).map((k) => to.get(k)!));
+}
 writeFileSync(out, JSON.stringify({ clues: kept.map(([k]) => k), ...parts }));
 for (const p of PARTS) console.log(`${p}: ${parts[p].length} bills, ${(parts[p] as { right: number }[]).filter((e) => e.right < 0).length} without the right amount in the text`);

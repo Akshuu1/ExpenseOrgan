@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { chances, examOf, learn } from "../src/lib/ranker.ts";
 
 const at = (f) => new URL(f, import.meta.url);
-const { clues, ...parts } = JSON.parse(readFileSync(process.argv[2] ?? at("total-examples.json"), "utf8"));
+const { clues, ...parts } = JSON.parse(readFileSync(process.argv.slice(2).find((a) => !a.startsWith("--")) ?? at("total-examples.json"), "utf8"));
 const seenIn = new Map();
 for (const e of parts.train) for (const c of new Set(e.choices.flat())) seenIn.set(c, (seenIn.get(c) ?? 0) + 1);
 
@@ -15,7 +15,7 @@ const usable = (rows) => rows.filter((e) => e.right >= 0);
 /** What the app would fill in: the rules' answer, unless the model is sure enough of another. */
 const answer = (e, w, sure) => {
   const p = chances(e.choices, w), best = p.indexOf(Math.max(...p));
-  return best !== e.rule && p[best] >= sure ? best : e.rule;
+  return best !== e.rule && p[best] >= (e.rule >= 0 && e.choices[e.rule].includes("the rules are sure") ? 0.9 : sure) ? best : e.rule;
 };
 const right = (rows, w, sure) => rows.filter((e) => e.right >= 0 && answer(e, w, sure) === e.right).length;
 
@@ -37,18 +37,21 @@ for (const least of [3, 5, 8]) for (const rate of [0.03, 0.1, 0.3]) for (const r
 const { w, least, rate, rounds, hold, loss } = best;
 const val = ready(parts.validation, least), test = ready(parts.test, least), train = ready(parts.train, least);
 // The surest cut-off that costs nothing on the validation receipts.
-const cuts = [0.5, 0.6, 0.7, 0.8, 0.9].map((sure) => ({ sure, n: right(val, w, sure) }));
+const cuts = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9].map((sure) => ({ sure, n: right(val, w, sure) }));
 const { sure } = cuts.reduce((a, b) => (b.n >= a.n ? b : a));
 
 const part = (rows) => ({ receipts: rows.length, rules: rows.filter((e) => e.right >= 0 && e.rule === e.right).length, model: examOf(usable(rows), w), together: right(rows, w, sure) });
-const report = { train: part(train), validation: part(val), test: part(test) };
-/** The test, language by language, real photos apart from drawn bills. */
-const groups = Object.groupBy(test, (e) => `${e.language} ${e.real ? "real" : "drawn"}`);
-const byLanguage = Object.fromEntries(Object.entries(groups).sort().map(([k, rows]) => [k, part(rows)]));
-const realOnly = part(test.filter((e) => e.real));
+const byLanguage = (rows) => Object.fromEntries(Object.entries(Object.groupBy(rows, (e) => `${e.language} ${e.real ? "photo" : "made up"}`)).sort().map(([k, r]) => [k, part(r)]));
 console.log({ least, rate, rounds, hold, loss: loss.toFixed(3), sure, clues: Object.keys(w).length }, cuts);
-console.table({ ...report, "test, real photos": realOnly });
-console.table(byLanguage);
+console.table({ train: part(train), validation: part(val) });
+console.table(byLanguage(val));
+// While settings or clues are still being changed, the test stays closed. A test that is looked at becomes training.
+if (!process.argv.includes("--test") && !process.argv.includes("--save")) process.exit();
+
+const photos = test.filter((e) => e.real);
+const report = { train: part(train), validation: part(val), test: part(test), photos: part(photos), languages: new Set(parts.train.map((e) => e.language)).size };
+console.table({ test: report.test, "test, real photos": part(photos), "test, made-up bills": part(test.filter((e) => !e.real)) });
+console.table(byLanguage(test));
 for (const [low, high] of [[0, 0.6], [0.6, 0.9], [0.9, 0.99], [0.99, 1.01]]) {
   const rows = test.map((e) => { const p = chances(e.choices, w), b = p.indexOf(Math.max(...p)); return [p[b], b === e.right]; }).filter(([p]) => p >= low && p < high);
   console.log(`test, chance ${low} to ${Math.min(1, high)}: ${rows.filter((r) => r[1]).length} of ${rows.length} right`);
