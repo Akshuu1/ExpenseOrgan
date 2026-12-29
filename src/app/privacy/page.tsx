@@ -59,7 +59,7 @@ export default function Privacy() {
           </div>
         </div>
         <div className="panel mt-5 divide-y divide-line px-5 sm:mt-6 sm:px-12">
-          {[...PARTS, ...(CONTACT ? [["Questions", <p key="c">Write to <a className="link" href={`mailto:${CONTACT}`}>{CONTACT}</a>.</p>] as [string, ReactNode]] : [])].map(([title, text]) => (
+          {[...PARTS, ...(CONTACT ? [["Questions", <p key="c">Write to <a className="link inline-flex min-h-11 items-center" href={`mailto:${CONTACT}`}>{CONTACT}</a>.</p>] as [string, ReactNode]] : [])].map(([title, text]) => (
             <section key={title} className="grid gap-x-14 gap-y-2.5 py-7 sm:py-9 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.9fr)]">
               <h2 className="text-xl sm:text-2xl">{title}</h2>
               <div className="max-w-[65ch] space-y-3 sm:text-lg">{text}</div>
