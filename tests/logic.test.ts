@@ -4,7 +4,7 @@ import { allocate, money, toPaise } from "@/lib/money";
 import { byCategory, costOfOwning, inRange, presetRange, spent, trend } from "@/lib/reports";
 import { parseQuery, runQuery } from "@/lib/search";
 import { dueNow, toCalendar, allReminders, warrantyStatus } from "@/lib/reminders";
-import { findDuplicates } from "@/lib/duplicates";
+import { findDuplicates, findOriginal, findRepaired } from "@/lib/duplicates";
 import { buildRows, guessMapping, parseCsv } from "@/lib/import";
 import { safeCell, toCsv } from "@/lib/export";
 import { sampleData } from "@/lib/sample";
@@ -137,4 +137,23 @@ it("short category words match whole words only", () => {
   expect(classifyItem("Vitamin capsule").categoryId).toBe("health-personal-care/pharmacy");
   expect(classifyItem("Baseball cap").categoryId).toBe("shopping-fashion/accessories");
   expect(CATEGORIES.some((c) => c.id === classifyItem("LG Microwave").categoryId)).toBe(true);
+});
+
+describe("linking a new bill to what is already there", () => {
+  const bill = s.transactions.find((t) => t.invoiceNo)!;
+  it("finds the refunded bill by its number, and does not call the refund a duplicate", () => {
+    expect(findOriginal(s, bill.invoiceNo, bill.merchant)).toBe(bill.id);
+    expect(findOriginal(s, bill.invoiceNo, "Some Other Shop")).toBe("");
+    expect(findOriginal(s, "", bill.merchant)).toBe("");
+    expect(findDuplicates(s, { ...bill, id: "new", type: "refund" })).toEqual([]);
+  });
+  it("suggests a product for a repair only when exactly one fits", () => {
+    const product = (id: string, name: string, more = {}) => ({ ...s.products[0], id, name, brand: "", model: "", serial: "", status: "owned" as const, ...more });
+    const own = (...products: State["products"]) => ({ ...s, products });
+    const text = "CoolCare Services\nProduct: Samsung Double Door Fridge\nGas refilling";
+    expect(findRepaired(own(product("a", "Samsung Refrigerator"), product("b", "Samsung TV")), text)).toBe("a");
+    expect(findRepaired(own(product("a", "Samsung Refrigerator 1"), product("b", "Samsung Refrigerator 2")), text)).toBe("");
+    expect(findRepaired(own(product("a", "Samsung Refrigerator 1"), product("b", "Samsung Refrigerator 2", { serial: "RT28X99120" })), `${text}\nS/N RT28X99120`)).toBe("b");
+    expect(findRepaired(own(product("a", "Samsung Refrigerator", { status: "sold" })), text)).toBe("");
+  });
 });

@@ -258,3 +258,35 @@ describe("bills in other languages", () => {
     expect(parseBill("Croma\nDate: 05/07/2024\nMouse  ₹500.00\nTotal  ₹500.00").date).toBe("2024-07-05");
   });
 });
+
+describe("refunds, serial numbers, repairs and photo dates", () => {
+  const credit = `Pantaloons
+CREDIT NOTE
+Credit Note No: CN/311  Date: 18/12/2026
+Against Invoice No: PT/9921
+Description  Qty  Rate  Amount
+Denim Jeans  1  2199.00  2199.00
+Total Refund  2199.00`;
+  it("reads a credit note as money coming back", () => {
+    expect(parseBill(credit)).toMatchObject({ refund: true, refundFor: "PT/9921", invoiceNo: "CN/311", total: 219900, merchant: "Pantaloons" });
+  });
+  it("does not take small print about refunds for a refund", () => {
+    for (const line of ["No refund", "No Refund No Exchange", "Refund policy: 7 days", "Return within 7 days", "Goods once sold will not be returned", "Returns accepted with bill", "Credit Card  219.00"]) {
+      expect(parseBill(`Shop\nInvoice No: AB/12\nPen  1  219.00  219.00\nTotal  219.00\n${line}`)).toMatchObject({ refund: false, invoiceNo: "AB/12", total: 21900 });
+    }
+  });
+  it("keeps every serial number, also when the list runs on", () => {
+    const x = parseBill("Shop\nDescription  Qty  Rate  Amount\nThinkPad Laptop  3  62000.00  186000.00\nSerial No: PF4A1X9K, PF4A1X9L,\nPF4A1X9M\nWarranty: 36 months\nTotal  186000.00");
+    expect(x.items).toHaveLength(1);
+    expect(x.items[0]).toMatchObject({ serial: "PF4A1X9K, PF4A1X9L, PF4A1X9M", warrantyMonths: 36, qty: 3 });
+  });
+  it("reads what a repair bill says about the fault and its warranty", () => {
+    const x = parseBill("CoolCare Services\nProblem: Not cooling\nDescription  Qty  Rate  Amount\nCompressor replacement  1  5200.00  5200.00\nTotal  5200.00\nWarranty on compressor: 12 months");
+    expect(x).toMatchObject({ problem: "Not cooling", repairWarranty: { months: 12, covers: "compressor" } });
+  });
+  it("asks to check a photo's date unless it is printed twice", () => {
+    expect(parseBill("Shop\nDate: 12/12/2026\nTotal 50.00", "ocr").certainty.date).toBe("guess");
+    expect(parseBill("Shop\nDate: 12/12/2026\nTotal 50.00\n12-12-26 19:20", "ocr").certainty.date).toBe("labelled");
+    expect(parseBill("Shop\nDate: 12/12/2026\nTotal 50.00", "pdf-text").certainty.date).toBe("labelled");
+  });
+});

@@ -82,7 +82,7 @@ const TAX_TABLE = /(gst|tax|vat|hsn)\s*(summary|analysis|break\s*-?up|details)/i
 const WITHOUT_TAX = /exclu|before (tax|gst)|w\/?o (tax|gst)/i;
 const PAID = /^\W*(cash|visa|master|card|debit|credit|upi|gpay|phonepe|paytm|amount paid|paid|tender\w*|payment|tl|euro)\b/i;
 const CHANGE = /\bchange\b|balance (due|returned)/i;
-const STRONG_TOTAL = /grand\s*total|final\s*total|nett?\s*(payable|amount|total)|(amount|amt)\s*(payable|due)|total\s*(amount|amt|sales?|payable|due|fare|paid)|bill\s*amount|invoice\s*(total|value)|amount paid/i;
+const STRONG_TOTAL = /total\s*refund|refund\s*(?:amount|total|due)|grand\s*total|final\s*total|nett?\s*(payable|amount|total)|(amount|amt)\s*(payable|due)|total\s*(amount|amt|sales?|payable|due|fare|paid)|bill\s*amount|invoice\s*(total|value)|amount paid/i;
 // Up to two scraps of misread background may stand before the word.
 const TOTAL = /^\W*(?:\d{1,2} item\(?s?\)?\s+)?(?:(?!sub|gst|vat|tax|qty|net)\w{1,3}(?:\W*[|:=\\-]\W*|\s{2,})){0,2}(?:t[o0.]t[ae][l1i]\b|montant\b(?!\s*(?:tva|ht))|gesamt|summe\b|importe\b)/i;
 const NOT_TOTAL = /total\s*(\d+\s*%|items?|qty|quantity|savings?|tax|c?s?gst|vat|discount|disc|units|pcs|saving)|item\s*count|qty\s*count|you saved|in words/i;
@@ -94,7 +94,11 @@ const META = /gstin|invoice|bill no|receipt no|phone|mobile|ph[.:]|tel[.:]|email
 const REFERENCE = /(op[eé]ration|op[eé]raci[oó]n|operazione|transaction|autori[sz]a\w*|authori[sz]ation|approval|auth|reference|ref|rrn|utr|txn|trans|terminal|merchant|batch|trace|stan|slip|member|token)\W{0,3}(num\w*|n[o°º]|nr|code|id|#|:)/iu;
 const FOOTER = /thank|visit again|terms|payment|paid by|upi|card|cash|change|authori[sz]|signature|e\.?\s?&\s?o|exchange|return/i;
 const ADDRESS = /\b(road|rd|street|st|nagar|floor|sector|layout|cross|main|colony|marg|plot|shop no|complex|\d{6})\b/i;
-const GENERIC = /^(tax\s*invoice|invoice|bill|cash\s*(memo|bill)|receipt|retail invoice|original.*|duplicate.*|estimate|welcome.*|bill of supply|.*for recipient.*)$/i;
+/** A heading or a labelled number, never small print such as "No refund" or "Refund policy". */
+const REFUND = /^\W*(?:(?:tax|gst|sales?)\s+)?(?:credit\s*(?:note|memo)|refund|(?:sales?\s*)?return)(?:\s*(?:note|memo|receipt|slip|voucher|invoice))?\s*(?:$|(?:no|number|id|date|#)\b|[:#])|^\W*(?:total\s*refund(?:ed)?|refund(?:ed)?\s*(?:amount|total|due))\b.*\d|^\W*(?:(?:facture d.)?avoir|gutschrift|nota de cr[eé]dito|nota di credito|creditnota)\s*(?:$|n\W|nr|\d|:)/iu;
+const CREDIT_NO = /(?:credit\s*(?:note|memo)|refund|return)\s*(?:receipt|slip|voucher)?\s*(?:no|number|id|#)\s*[.:#-]*\s*([A-Z0-9][A-Z0-9/-]*\d[A-Z0-9/-]*)/i;
+const AGAINST = /(?:against|original|orig\.?|ref(?:erence|\.)?|for)\s*(?:tax\s*)?(?:invoice|inv|bill|receipt|order)\s*(?:no|number|num|id|#)?\s*[.:#-]*\s*([A-Z0-9][A-Z0-9/-]*\d[A-Z0-9/-]*)/i;
+const GENERIC = /^(credit\s*(note|memo)|refund(\s*(note|receipt|slip|voucher))?|sales?\s*return|service\s*invoice|tax\s*invoice|invoice|bill|cash\s*(memo|bill)|receipt|retail invoice|original.*|duplicate.*|estimate|welcome.*|bill of supply|.*for recipient.*)$/i;
 
 /** `lines` are in English and decide what a line is; `raw` has the bill's own words, which we keep. */
 function findMerchant(lines: string[], raw: string[]): { value: string; how: Certainty } {
@@ -266,9 +270,21 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
   let date = "";
   let dueDate = "";
   let period = "";
+  const refund = lines.some((l) => REFUND.test(l));
+  let refundFor = "";
   for (const l of lines) {
+    if (refund) {
+      const against = l.match(AGAINST)?.[1] ?? "";
+      const mine = l.match(CREDIT_NO)?.[1] ?? "";
+      if (against && !dateOn(against)) refundFor ||= against;
+      if (mine && !dateOn(mine)) invoiceNo ||= mine;
+    }
     const inv = l.match(/(?:invoice|bill|receipt|order|inv)\s*(?:no|number|num|id|#)?\s*[.:#-]*\s*([A-Z0-9][A-Z0-9/-]*\d[A-Z0-9/-]*)/i);
-    if (!invoiceNo && inv && inv[1].length > 2 && !dateOn(inv[1])) invoiceNo = inv[1];
+    if (inv && inv[1].length > 2 && !dateOn(inv[1]) && inv[1] !== invoiceNo) {
+      // On a refund, a plain "Invoice No" is the bill being refunded.
+      if (refund) refundFor ||= inv[1];
+      else invoiceNo ||= inv[1];
+    }
     if (/due\s*(date|on|by)|pay\s*(by|before)|last date/i.test(l)) {
       const at = l.search(/due\s*(date|on|by)|pay\s*(by|before)|last date/i);
       dueDate ||= dateOn(l.slice(at));
@@ -286,6 +302,8 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
     date = lines.map(dateOn).find((d) => d && d !== dueDate) ?? "";
     if (date) certainty.date = "guess";
   }
+  // One misread digit in a photo still makes a valid date, so only a date printed twice is sure.
+  if (engine === "ocr" && date && lines.filter((l) => dateOn(l) === date).length < 2) certainty.date = "guess";
   if (invoiceNo) certainty.invoiceNo = "labelled";
   if (dueDate) certainty.dueDate = "labelled";
 
@@ -331,12 +349,17 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
       const letters = (x: string) => x.match(/[\p{L}\p{M}]/gu)?.length ?? 0;
       return tidy(parts.reduce((a, b) => (letters(b) > letters(a) ? b : a)));
     };
+    let inSerials = false;
     for (const [n, l] of body.entries()) {
-      const serial = l.match(/(?:serial|s\/n|sr\.? ?no|imei)\s*(?:no|number)?\s*[.:#-]*\s*([A-Z0-9]{5,})/i);
       const last = items.at(-1);
-      if (serial && last) {
-        last.serial ||= serial[1];
-        continue;
+      const label = l.match(/(?:serial|s\/n|sr\.? ?no|imei)\s*(?:no|number)?s?\b(.*)/i);
+      const codes: string[] = (label ? label[1] : inSerials ? l : "").split(/[\s,;:]+/).filter((c) => /^(?=.*\d)[A-Z0-9-]{5,}$/i.test(c));
+      // A long list runs on to the next line, which then holds nothing else.
+      const listed: boolean = !!last && codes.length > 0 && (!!label || codes.length === l.split(/[\s,;:]+/).filter(Boolean).length);
+      inSerials = listed;
+      if (last && listed) {
+        last.serial = [...new Set([...last.serial.split(", "), ...codes])].filter(Boolean).join(", ");
+        if (!/warranty/i.test(l)) continue;
       }
       const w = l.match(/(\d+)\s*(year|yr|month)s?\b[^\d]*warranty|warranty\s*[:\-]?\s*(\d+)\s*(year|yr|month)/i);
       if (w && last) {
@@ -438,7 +461,11 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
   }
 
   const pay = [["UPI", /\bupi\b|gpay|google pay|phonepe|paytm/i], ["Card", /\bcard\b|\bcarte\b|\bemv\b|visa|mastercard|rupay/i], ["Cash", /\bcash\b(?!\s*(memo|bill))/i], ["Net banking", /net\s*banking|neft|imps/i]] as const;
+  const problem = english.match(/^\W*(?:problem|complaint|fault|issue|defect)\s*(?:reported)?\s*[:\-]\s*(.{3,120}?)(?:\s{3,}.*)?$/im)?.[1].trim() ?? "";
+  const cover = english.match(/warranty\s+(?:on|for|of)\s+([a-z][a-z &]{2,40}?)\s*[:\-]?\s*(\d{1,3})\s*(month|year|yr)/i) ?? null;
+  const repairWarranty = cover ? { months: Number(cover[2]) * (/month/i.test(cover[3]) ? 1 : 12), covers: tidy(cover[1]) } : undefined;
   return {
+    refund, refundFor, problem, repairWarranty,
     engine, text: original, language, currency, merchant: merchant.value, gstin: text.match(GSTIN)?.[0] ?? "", invoiceNo, date, dueDate, period,
     subtotal, discount, tax, roundOff, total,
     docType: bill.docType, categoryId: categoryId || UNSORTED,

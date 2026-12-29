@@ -2,10 +2,10 @@
 import { Paperclip, Plus, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { classifyItem, isKept, isMonthly } from "@/lib/categories";
 import { addDays, addMonths, nextOccurrence, pretty, today } from "@/lib/dates";
-import { findDuplicates } from "@/lib/duplicates";
+import { findDuplicates, findRepaired, isMoneyIn as comesBack } from "@/lib/duplicates";
 import { ACCEPT, attachOps } from "@/lib/intake";
 import { CURRENCY_CHOICES, money, symbolOf, toInput, toPaise } from "@/lib/money";
 import { commit, deleteBillAndMadeOps, newId, settingsOf, useDB, type Op } from "@/lib/store";
@@ -27,6 +27,7 @@ const rowFrom = (i: Partial<Row>): Row => ({ id: newId(), description: "", kind:
 
 /** Amount text to paise; blank counts as zero, nonsense as NaN. */
 const paise = (t: string) => (t.trim() ? toPaise(t) : 0);
+const serialCount = (x: string) => x.split(",").filter((c) => c.trim()).length;
 const zero = (n: number) => (Number.isNaN(n) ? 0 : n);
 
 export type RecordFormProps = {
@@ -51,7 +52,12 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
     description: i.description, kind: i.kind, categoryId: i.categoryId, qty: String(i.qty), unit: i.unit, unitPrice: toInput(i.unitPrice), total: toInput(i.total), serial: i.serial, warranty: i.warrantyMonths ? String(i.warrantyMonths) : "", check: i.check, track: trackFor(i.kind, i.categoryId, i.qty, i.warrantyMonths),
   }))));
   const [files, setFiles] = useState<File[]>([]);
-  const [repairOf, setRepairOf] = useState(() => db.repairs.find((r) => r.transactionId === initial.id && initial.id)?.productId ?? "");
+  const { hash, replaces } = db.docs.find((d) => d.id === docId) ?? {};
+  const oldRepair = db.repairs.find((r) => r.transactionId && (r.transactionId === id || r.transactionId === replaces));
+  const [repairOf, setRepairOf] = useState(oldRepair?.productId ?? "");
+  const [notRepair, setNotRepair] = useState(false);
+  const [addCover, setAddCover] = useState(true);
+  const [refundIsRight, setRefundIsRight] = useState(false);
   const [more, setMore] = useState(!isNew || !!docId);
   const [repeat, setRepeat] = useState<boolean | null>(null); // null: not touched, so use the suggestion
   const [notLinked, setNotLinked] = useState(false);
@@ -90,11 +96,14 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
     extras: [amt.discount, amt.tax, amt.charges, amt.roundOff].some((x) => Number.isNaN(paise(x))) ? "Use numbers only." : "",
     rows: rows.some((r) => !r.description.trim() || Number.isNaN(paise(r.total)) || !(Number(r.qty) > 0)) ? "Each item needs a name, a quantity and an amount." : "",
   };
-  const bad = Object.values(errors).some(Boolean);
+  const isMoneyIn = comesBack(t.type);
+  const original = isMoneyIn ? db.transactions.find((x) => x.id === t.refundOf && x.currency === t.currency) : undefined;
+  const alreadyBack = original ? db.transactions.filter((x) => x.refundOf === original.id && x.id !== id && x.id !== replaces).reduce((a, x) => a + x.total, 0) : 0;
+  const tooMuchBack = !!original && alreadyBack + zero(effective) > original.total;
+  const bad = (tooMuchBack && !refundIsRight) || Object.values(errors).some(Boolean);
   const show = (e: string) => (tried ? e : "");
 
-  const { hash, replaces } = db.docs.find((d) => d.id === docId) ?? {};
-  const dupes = useMemo(() => findDuplicates(db, { id, merchant: t.merchant, date: t.date, total: effective, invoiceNo: t.invoiceNo, type: t.type }, hash, docId).filter((d) => d.transaction.id !== replaces), [db, id, replaces, t.merchant, t.date, effective, t.invoiceNo, t.type, hash, docId]);
+  const dupes = findDuplicates(db, { id, merchant: t.merchant, date: t.date, total: effective, invoiceNo: t.invoiceNo, type: t.type }, hash, docId).filter((d) => d.transaction.id !== replaces);
   const same = (a: string, b: string) => !!a && !!b && a.toLowerCase().includes(b.toLowerCase().split(" ")[0]);
   const template = db.recurring.find((r) => r.active && !t.recurringId && isNew && (same(t.merchant, r.merchant) || same(r.merchant, t.merchant)));
   const linked = t.recurringId || (template && !notLinked && template.categoryId === t.categoryId ? template.id : "");
@@ -103,7 +112,15 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
   const repeats = canRepeat && !!t.date && (repeat ?? t.date >= addDays(today(), -45)); // an old bill says nothing about next month
   const merchants = [...new Set(db.transactions.map((x) => x.merchant).filter(Boolean))];
   const attached = isNew ? [] : db.links.filter((l) => l.entity === "transaction" && l.entityId === id).flatMap((l) => db.docs.filter((d) => d.id === l.docId).map((d) => ({ link: l, doc: d })));
-  const isMoneyIn = t.type === "refund" || t.type === "credit";
+
+  // A repair bill that names something in Products is offered as that thing's repair.
+  const isRepair = !!extraction && !isMoneyIn && (/repair|servic/.test(t.categoryId) || !!extraction.problem || extraction.items.some((i) => i.kind === "service" && /repair|replac|servic/i.test(i.description)));
+  const maybe = isRepair && extraction ? findRepaired(db, extraction.text) : "";
+  const suggestion = !repairOf && !notRepair ? db.products.find((p) => p.id === maybe) : undefined;
+  const repaired = isMoneyIn ? undefined : db.products.find((p) => p.id === repairOf);
+  const covers = repaired ? db.warranties.filter((w) => w.productId === repaired.id).sort((a, b) => b.end.localeCompare(a.end)) : [];
+  const active = covers.find((w) => w.start <= t.date && w.end >= t.date);
+  const cover = isNew && !replaces ? extraction?.repairWarranty : undefined;
 
   const save = () => run(async () => {
     setTried(true);
@@ -119,6 +136,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
     const ops: Op[] = [{ table: "transactions", put: tx }];
     // A new reading of a saved bill takes the place of the old record and of what that one added.
     if (replaces && db.transactions.some((x) => x.id === replaces)) ops.unshift(...deleteBillAndMadeOps(db, replaces).filter((o) => !(o.table === "recurring" && "del" in o && o.del === linked)));
+    if (replaces) db.transactions.filter((x) => x.refundOf === replaces && x.id !== replaces).forEach((x) => ops.push({ table: "transactions", put: { ...x, refundOf: id } }));
     items.filter((i) => !rows.some((r) => r.id === i.id)).forEach((i) => {
       ops.push({ table: "items", del: i.id });
       db.products.filter((p) => p.itemId === i.id).forEach((p) => ops.push({ table: "products", put: { ...p, itemId: "" } }));
@@ -127,12 +145,12 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
       const qty = Number(r.qty);
       const item: Item = { id: r.id, transactionId: id, line: n + 1, description: r.description.trim(), kind: r.kind, categoryId: r.categoryId || tx.categoryId, qty, unit: r.unit, unitPrice: r.unitPrice ? paise(r.unitPrice) : Math.round(paise(r.total) / qty), discount: r.discount, tax: r.tax, total: paise(r.total) };
       ops.push({ table: "items", put: item });
-      if (r.track === "no" || r.tracked) return;
+      if (r.track === "no" || r.tracked || isMoneyIn) return; // something sent back is not something new to own
       const count = r.track === "each" ? Math.round(qty) : 1;
-      const serials = r.serial.split(",").map((x) => x.trim()).filter(Boolean);
+      const serials = r.serial.split(",").map((x) => x.trim());
       for (let k = 0; k < count; k++) {
         const pid = newId();
-        ops.push({ table: "products", put: { id: pid, name: count > 1 ? `${item.description} (${k + 1})` : item.description, brand: "", model: "", serial: serials[k] ?? "", categoryId: item.categoryId, purchaseDate: tx.date, price: r.track === "each" ? Math.round(item.total / qty) : item.total, seller: tx.merchant, transactionId: id, itemId: item.id, status: "owned", notes: "", createdAt: new Date().toISOString() } });
+        ops.push({ table: "products", put: { id: pid, name: count > 1 ? `${item.description} (${k + 1})` : item.description, brand: "", model: "", serial: r.track === "each" ? serials[k] ?? "" : r.serial.trim(), categoryId: item.categoryId, purchaseDate: tx.date, price: r.track === "each" ? Math.round(item.total / qty) : item.total, seller: tx.merchant, transactionId: id, itemId: item.id, status: "owned", notes: "", createdAt: new Date().toISOString() } });
         const months = Number(r.warranty);
         if (months > 0) ops.push({ table: "warranties", put: { id: newId(), productId: pid, provider: tx.merchant, type: "manufacturer", start: tx.date, end: addDays(addMonths(tx.date, months), -1), coverage: "", exclusions: "", verified: false, remindDays: [30, 7, 0] } });
       }
@@ -144,9 +162,11 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
     }
     ops.push(...(await attachOps(files, "transaction", id)));
 
-    const oldRepair = db.repairs.find((r) => r.transactionId === id);
-    if (repairOf) ops.push({ table: "repairs", put: { id: oldRepair?.id ?? newId(), problem: "", work: tx.title, parts: "", ...oldRepair, productId: repairOf, transactionId: id, date: tx.date, provider: tx.merchant } });
-    else if (oldRepair) ops.push({ table: "repairs", del: oldRepair.id });
+    if (repaired) {
+      const work = rows.filter((r) => r.kind !== "fee" && !/\bcharges?\b/i.test(r.description)).map((r) => r.description.trim()).join(", ");
+      if (cover && addCover && tx.date) ops.push({ table: "warranties", put: { id: newId(), productId: repaired.id, provider: tx.merchant, type: "seller", start: tx.date, end: addDays(addMonths(tx.date, cover.months), -1), coverage: cover.covers, exclusions: "", verified: false, remindDays: [30, 7, 0] } });
+      ops.push({ table: "repairs", put: { id: oldRepair?.id ?? newId(), problem: extraction?.problem ?? "", work: work || tx.title, parts: "", ...oldRepair, productId: repaired.id, transactionId: id, date: tx.date, provider: tx.merchant } });
+    } else if (oldRepair) ops.push({ table: "repairs", del: oldRepair.id });
 
     // Recording this month's bill moves the reminder on; the date alone never does.
     const rec = db.recurring.find((r) => r.id === tx.recurringId);
@@ -161,7 +181,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
     }
 
     const undo = await commit(ops);
-    const added = rows.reduce((n, r) => n + (r.track === "no" || r.tracked ? 0 : r.track === "each" ? Math.round(Number(r.qty)) : 1), 0);
+    const added = isMoneyIn ? 0 : rows.reduce((n, r) => n + (r.track === "no" || r.tracked ? 0 : r.track === "each" ? Math.round(Number(r.qty)) : 1), 0);
     const also = [added > 0 && `${added} in Products`, repeats && "reminder in Recurring"].filter(Boolean).join(", ");
     say(isNew ? (also ? `Saved. Also added: ${also}` : "Saved") : "Changes saved", undo);
     const next = docId && db.docs.find((d) => d.status === "review" && d.id !== docId);
@@ -187,7 +207,9 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
       <div className="grid gap-4 sm:grid-cols-2">
         <Text label="Title" value={t.title} onChange={(title) => up({ title })} error={show(errors.title)} placeholder="Groceries, dinner, rent" wrap="sm:col-span-2" />
         <Amount currency={t.currency} label="Amount" value={amt.total} onChange={(total) => setAmt({ ...amt, total })} error={show(errors.total)} hint={sure(c?.total) ?? (rows.length && !amt.total ? `The items add up to ${money_(suggested)}` : undefined)} />
-        <Text label="Date" type="date" value={t.date} onChange={(date) => up({ date })} error={show(errors.date)} hint={sure(c?.date)} />
+        <Pick label="Type" value={t.type} onChange={(v) => up({ type: v as TxType })} options={TYPES} hint={isMoneyIn ? "Taken off your spending." : undefined} />
+        {isMoneyIn && <Pick label="Refund for" value={t.refundOf} onChange={(refundOf) => { up({ refundOf }); setRefundIsRight(false); }} options={[["", "Not linked"], ...db.transactions.filter((x) => x.type === "purchase" || x.type === "expense").sort((a, b) => b.date.localeCompare(a.date)).slice(0, 200).map((x) => [x.id, `${pretty(x.date)}, ${x.title}, ${money(x.total, x.currency)}`] as const)]} />}
+        <Text label="Date" type="date" value={t.date} onChange={(date) => up({ date })} error={show(errors.date)} hint={extraction?.engine === "ocr" && c?.date === "guess" ? "Read from a photo. Please compare it with the bill." : sure(c?.date)} />
         <CategoryPick value={t.categoryId} onChange={(categoryId) => up({ categoryId })} />
         <Field label="Merchant or provider" hint={sure(c?.merchant)}>{(a) => <><input className="control" list="merchants" value={t.merchant} onChange={(e) => up({ merchant: e.target.value })} {...a} /><datalist id="merchants">{merchants.map((m) => <option key={m} value={m} />)}</datalist></>}</Field>
         <Pick label="Payment method" value={t.payMethod} onChange={(payMethod) => up({ payMethod })} options={[["", "Not recorded"], ...[...new Set([...METHODS, t.payMethod].filter(Boolean))].map((m) => [m, m] as const)]} />
@@ -196,6 +218,20 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
         {!isMoneyIn && t.payStatus !== "paid" && <Text label="Due date" type="date" value={t.dueDate} onChange={(dueDate) => up({ dueDate })} hint="We remind you 3 days before." />}
       </div>
 
+      {tooMuchBack && original && (
+        <Notice>
+          <p>{alreadyBack > 0 ? `With the ${money_(alreadyBack)} already refunded, this comes to ${money_(alreadyBack + zero(effective))}` : `This refund is ${money_(zero(effective))}`}, but the bill was only {money_(original.total)}.</p>
+          <Check label="The refund amount is right" checked={refundIsRight} onChange={setRefundIsRight} />
+          {tried && !refundIsRight && <p className="font-semibold text-red">Correct the amount, or tick this to save it anyway.</p>}
+        </Notice>
+      )}
+      {suggestion && <Notice><div className="flex flex-wrap items-center justify-between gap-2"><span>Is this a repair of your <b>{suggestion.name}</b>?</span><span className="flex flex-wrap gap-2"><Button onClick={() => setRepairOf(suggestion.id)}>Yes, link it</Button><Button look="text" onClick={() => setNotRepair(true)}>No</Button></span></div></Notice>}
+      {repaired && isNew && (
+        <Notice>
+          <p>This goes into the repair history of <b>{repaired.name}</b>. {active ? `Its warranty runs until ${pretty(active.end)}, so ask whether this repair should be free.` : covers.length ? `Its warranty ended on ${pretty(covers[0].end)}.` : ""}</p>
+          {cover && <Check label={`Add the ${cover.months}-month warranty on ${cover.covers.toLowerCase()}`} checked={addCover} onChange={setAddCover} />}
+        </Notice>
+      )}
       {t.currency !== own && <Notice>This record is in {symbolOf(t.currency)} ({t.currency}). It is saved with your bills, but totals and reports only add up {symbolOf(own)} ({own}).</Notice>}
       {template && !isMoneyIn && (linked === template.id
         ? <Notice><div className="flex flex-wrap items-center justify-between gap-2"><span>This will be recorded as a payment for <b>{template.title}</b>.</span><Button onClick={() => setNotLinked(true)}>It is something else</Button></div></Notice>
@@ -226,7 +262,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
                 </div>
                 {r.check && <p className="mt-2 font-semibold">Quantity × price does not equal this total. Please check it.</p>}
                 {r.tracked && <p className="mt-2 text-soft">Tracked in Products.</p>}
-                {r.kind === "product" && !r.tracked && (
+                {r.kind === "product" && !r.tracked && !isMoneyIn && (
                   <div className="mt-2">
                     <Check label={count > 1 ? "Track these as products I own" : "Track as a product I own"} checked={r.track !== "no"} onChange={(on) => setRow(r.id, { track: on ? "one" : "no" })} />
                     {r.track !== "no" && (
@@ -236,6 +272,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
                         <Text label="Serial number" value={r.serial} onChange={(serial) => setRow(r.id, { serial })} hint={r.track === "each" ? "Separate several with commas" : undefined} />
                       </div>
                     )}
+                    {r.track === "each" && r.serial.trim() && serialCount(r.serial) !== count && <p className="mt-2 font-semibold">{count} items but {serialCount(r.serial)} serial {serialCount(r.serial) === 1 ? "number" : "numbers"}. Please check.</p>}
                   </div>
                 )}
               </li>
@@ -260,12 +297,10 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
           <Amount currency={t.currency} label="Round off" inputMode="text" value={amt.roundOff} onChange={(x) => setAmt({ ...amt, roundOff: x })} />
         </div>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <Pick label="Type" value={t.type} onChange={(v) => up({ type: v as TxType })} options={TYPES} hint="Refunds and credits are subtracted from spending." />
           <Pick label="Currency" value={t.currency} onChange={(currency) => up({ currency })} options={CURRENCY_CHOICES} />
           <Text label="Invoice number" value={t.invoiceNo} onChange={(invoiceNo) => up({ invoiceNo })} />
           <Text label="GSTIN" value={t.gstin} onChange={(gstin) => up({ gstin: gstin.toUpperCase() })} />
           <Text label="Billing period" value={t.period} onChange={(period) => up({ period })} placeholder="1 Nov to 30 Nov" />
-          {isMoneyIn && <Pick label="Refund for" value={t.refundOf} onChange={(refundOf) => up({ refundOf })} options={[["", "Not linked"], ...db.transactions.filter((x) => x.type === "purchase" || x.type === "expense").sort((a, b) => b.date.localeCompare(a.date)).slice(0, 200).map((x) => [x.id, `${pretty(x.date)}, ${x.title}, ${money(x.total, x.currency)}`] as const)]} />}
           {db.recurring.length > 0 && !isMoneyIn && <Pick label="Part of a recurring bill" value={t.recurringId} onChange={(recurringId) => up({ recurringId })} options={[["", "No"], ...db.recurring.map((r) => [r.id, r.title] as const)]} />}
           {db.products.length > 0 && !isMoneyIn && <Pick label="Repair of a product I own" value={repairOf} onChange={setRepairOf} options={[["", "No"], ...db.products.map((p) => [p.id, p.name] as const)]} hint="Adds it to the product's history. The cost is counted once." />}
           <Area label="Notes" wrap="sm:col-span-2" value={t.notes} onChange={(notes) => up({ notes })} />
@@ -281,7 +316,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
         <span className="num min-w-0 text-xl font-bold">{money_(zero(effective))}</span>
         <div className="flex gap-2">
           <Button onClick={() => router.back()}>Cancel</Button>
-          <Button look="main" type="submit" disabled={busy}>{busy ? "Saving" : isNew ? "Save record" : "Save changes"}</Button>
+          <Button look="main" type="submit" disabled={busy}>{busy ? "Saving" : isNew && dupes.length ? "Save as a separate bill" : isNew ? "Save record" : "Save changes"}</Button>
         </div>
       </div>
     </form>

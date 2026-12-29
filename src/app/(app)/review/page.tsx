@@ -6,6 +6,7 @@ import { DocView } from "@/components/doc-view";
 import { RecordForm } from "@/components/record-form";
 import { Button, Empty, LinkButton, Notice, Page, Pick, say, useBusy } from "@/components/ui";
 import { blankTransaction } from "@/lib/import";
+import { findOriginal } from "@/lib/duplicates";
 import { isOldReading } from "@/lib/read";
 import { CURRENCIES } from "@/lib/money";
 import { readAgain } from "@/lib/intake";
@@ -45,12 +46,14 @@ export default function Review() {
   const currency = settingsOf(db).currency;
   const waiting = db.docs.filter((d) => d.status === "review").length - 1;
   const unpaid = !!x?.dueDate && !x.payMethod;
+  const old = db.transactions.find((t) => t.id === doc.replaces);
   const initial: Transaction = {
     ...blankTransaction(x?.currency && CURRENCIES.includes(x.currency) ? x.currency : currency),
     ...(x && {
-      title: x.merchant || x.docType, merchant: x.merchant, date: x.date, gstin: x.gstin, invoiceNo: x.invoiceNo, dueDate: x.dueDate, period: x.period, categoryId: x.categoryId,
+      title: x.refund ? `Refund from ${x.merchant || "a shop"}` : x.merchant || x.docType,
+      refundOf: x.refund ? findOriginal(db, x.refundFor ?? "", x.merchant) || (old?.refundOf ?? "") : "", merchant: x.merchant, date: x.date, gstin: x.gstin, invoiceNo: x.invoiceNo, dueDate: x.dueDate, period: x.period, categoryId: x.categoryId,
       subtotal: x.subtotal, discount: x.discount, tax: x.tax, roundOff: x.roundOff, total: x.total, payMethod: x.payMethod,
-      type: x.items.some((i) => i.kind === "product" || i.kind === "consumable") ? "purchase" as const : "expense" as const,
+      type: x.refund ? "refund" as const : x.items.some((i) => i.kind === "product" || i.kind === "consumable") ? "purchase" as const : "expense" as const,
       payStatus: unpaid ? "unpaid" as const : "paid" as const,
     }),
   };

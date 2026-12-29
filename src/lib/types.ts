@@ -175,6 +175,10 @@ export type Extraction = {
   reader?: number; // which version of the reader made this; missing on the first ones
   language?: string; // key of LANGUAGES in words.ts
   currency?: string; // printed on the bill; "" or missing when it does not say
+  refund?: boolean; // a credit note or refund slip: money coming back
+  refundFor?: string; // the invoice number it says it refunds
+  problem?: string; // what a repair bill says was wrong
+  repairWarranty?: { months: number; covers: string }; // a warranty the repair shop gives on its work
   docType: string;
   merchant: string;
   gstin: string;
