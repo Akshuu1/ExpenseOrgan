@@ -2,7 +2,7 @@
 import { Paperclip, Plus, Split, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { classifyItem, isKept, isMonthly } from "@/lib/categories";
 import { addDays, addMonths, daysBetween, nextOccurrence, pretty, today } from "@/lib/dates";
 import { findDuplicates, findOriginal, findRepaired, isMoneyIn as comesBack, waitingRefunds } from "@/lib/duplicates";
@@ -10,6 +10,7 @@ import { ACCEPT, attachOps } from "@/lib/intake";
 import { CURRENCY_CHOICES, money, symbolOf, toInput, toPaise } from "@/lib/money";
 import { productFrom } from "@/lib/owned";
 import { METHODS, paymentsOf, recordedPayments, sumOf, withPayments } from "@/lib/payments";
+import { suggestSpelling, topicOf } from "@/lib/spelling";
 import { commit, deleteBillAndMadeOps, deleteTransactionOps, newId, settingsOf, useDB, type Op } from "@/lib/store";
 import type { Certainty, Doc, Extraction, Item, ItemKind, Transaction, TxType } from "@/lib/types";
 import { PaymentRows, paymentsError, payRow, toPayments, type PayRow } from "./payments";
@@ -32,6 +33,17 @@ const paise = (t: string) => (t.trim() ? toPaise(t) : 0);
 const serialCount = (x: string) => x.split(",").filter((c) => c.trim()).length;
 const zero = (n: number) => (Number.isNaN(n) ? 0 : n);
 
+/** A misread name, put right with one tap. Never changed without asking. */
+function DidYouMean({ names = [], onPick }: { names?: string[]; onPick: (name: string) => void }) {
+  if (!names.length) return null;
+  return (
+    <div role="group" aria-label="Spelling suggestions" className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm">
+      <span className="text-soft">Did you mean</span>
+      {names.map((n) => <button key={n} type="button" lang="hi" onClick={() => onPick(n)} className="min-h-11 rounded-full border border-line px-4 text-base font-semibold text-blue hover:border-blue">{n}</button>)}
+    </div>
+  );
+}
+
 export type RecordFormProps = {
   initial: Transaction;
   items?: Item[];
@@ -44,6 +56,12 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
   const db = useDB();
   const router = useRouter();
   const [busy, run] = useBusy();
+  // For Hindi names read from a photo: what a misread one probably was. Only for names still as they were read.
+  const spelling = useMemo(() => {
+    const names = extraction?.engine === "ocr" ? [extraction.merchant, ...extraction.items.map((i) => i.description)] : [];
+    const topic = names.length ? topicOf(extraction!.text) : "";
+    return new Map(names.map((n) => [n, suggestSpelling(n, topic)]));
+  }, [extraction]);
   const [id] = useState(() => initial.id || newId());
   const [t, setT] = useState(() => (initial.payments ? { ...initial, payMethod: "" } : initial));
   // Several payments, or null for the simple case: one method, paid or not.
@@ -268,7 +286,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
         {isMoneyIn && <Pick label="Refund for" value={t.refundOf} onChange={(refundOf) => { up({ refundOf }); setRefundIsRight(false); }} options={[["", "Not linked"], ...db.transactions.filter((x) => x.type === "purchase" || x.type === "expense").sort((a, b) => b.date.localeCompare(a.date)).slice(0, 200).map((x) => [x.id, `${pretty(x.date)}, ${x.title}, ${money(x.total, x.currency)}`] as const)]} />}
         <Text label="Date" type="date" value={t.date} onChange={(date) => up({ date })} error={show(errors.date)} hint={t.date > addDays(today(), 1) ? "This date is in the future. Please check it." : extraction?.engine === "ocr" && c?.date === "guess" ? "Read from a photo. Please compare it with the bill." : sure(c?.date)} />
         <CategoryPick value={t.categoryId} onChange={(categoryId) => up({ categoryId })} />
-        <Field label="Merchant or provider" hint={sure(c?.merchant)}>{(a) => <><input className="control" list="merchants" value={t.merchant} onChange={(e) => up({ merchant: e.target.value })} {...a} /><datalist id="merchants">{merchants.map((m) => <option key={m} value={m} />)}</datalist></>}</Field>
+        <Field label="Merchant or provider" hint={sure(c?.merchant)}>{(a) => <><input className="control" list="merchants" value={t.merchant} onChange={(e) => up({ merchant: e.target.value })} {...a} /><datalist id="merchants">{merchants.map((m) => <option key={m} value={m} />)}</datalist><DidYouMean names={spelling.get(t.merchant)} onPick={(merchant) => up({ merchant, ...(t.title === t.merchant && { title: merchant }) })} /></>}</Field>
         {(!pays || isMoneyIn) && <Pick label="Payment method" value={t.payMethod} onChange={(payMethod) => up({ payMethod })} options={[["", "Not recorded"], ...[...new Set([...METHODS, t.payMethod].filter(Boolean))].map((m) => [m, m] as const)]} />}
         {!isMoneyIn && !pays && <Pick label="Payment status" value={t.payStatus} onChange={(v) => (v === "partial" ? setPays([payRow({ method: t.payMethod, date: t.date })]) : up({ payStatus: v as Transaction["payStatus"] }))} options={[["paid", "Paid"], ["unpaid", "Not paid yet"], ["partial", "Partly paid"]]} />}
         {!isMoneyIn && !pays && t.payStatus === "paid" && <div className="sm:col-span-2"><Button look="text" onClick={() => setPays([payRow({ method: t.payMethod, date: t.date }), payRow({ date: t.date })])}><Split size={18} aria-hidden />Split into several payments</Button></div>}
@@ -311,6 +329,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
                   <Text label={`Item ${n + 1}`} wrap="flex-1" value={r.description} onChange={(description) => setRow(r.id, { description })} onBlur={() => { if (r.description && !r.categoryId) { const g = classifyItem(r.description, t.categoryId); setRow(r.id, { categoryId: g.categoryId, kind: g.kind, track: trackFor(g.kind, g.categoryId, Number(r.qty)) }); } }} />
                   <Button look="text" aria-label={`Remove item ${n + 1}`} onClick={() => setRows(rows.filter((x) => x.id !== r.id))}><Trash2 size={20} aria-hidden /></Button>
                 </div>
+                <DidYouMean names={spelling.get(r.description)} onPick={(description) => setRow(r.id, { description })} />
                 <div className="mt-3 grid grid-cols-6 gap-3">
                   <Text wrap="col-span-2" label="Qty" inputMode="decimal" className="num" value={r.qty} onChange={(qty) => setRow(r.id, { qty })} />
                   <Amount currency={t.currency} wrap="col-span-2" label="Each" value={r.unitPrice} onChange={(unitPrice) => setRow(r.id, { unitPrice })} />

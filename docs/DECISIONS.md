@@ -13,6 +13,7 @@
 | One language and rupees | Bill words of about 30 languages are swapped for English ones first, then one set of rules reads them all. Reading models are 1 to 4 MB each and download only when a bill needs one | Adding a language is adding a word list, not new code |
 | Handwritten bills | Numbers only | When quantity x rate = amount on every row, and the rows add up to the total, the numbers are filled in and the user is asked to type the names. Free models cannot read handwritten Indian words reliably, so names that stay unclear are left for the user |
 | Big vision models (VLM) in the app | Not used | Tested on a real handwritten Hindi bill: GLM-OCR (0.7 GB), Qwen3.5-0.8B (0.7 GB) and Qwen3-VL-2B (1.5 GB) took 80 to 130 seconds and 3 to 4 GB of memory on a computer, and all misread the numbers or made some up. An 8 MB Hindi model did better in 2 seconds |
+| Hindi spelling | Learned letter mistakes, a word list, the kind of shop and the neighbouring word | On 385 blurred test words in fonts it had not learned from, 104 of its 109 single suggestions were right, and 6 of 179 correct words were questioned. Letter costs set by hand were right less often |
 | Photo reader | PaddleOCR first, Tesseract second. Both run in the browser, about 40 MB downloaded once and then kept for offline use | On 72 real receipts the right total went from 52 with Tesseract alone to 65 |
 | Paid plans | Not built | Charging needs a payment gateway, which the plan excludes |
 

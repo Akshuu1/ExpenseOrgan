@@ -34,7 +34,8 @@ The build is a folder of plain files, so any static host works.
 
 1. **Getting the text.** A normal PDF already contains its text, so `pdf.js` takes it out. A photo or scan is read by `PaddleOCR` (PP-OCRv6 small, `src/lib/paddle.ts`), two neural networks that run inside the browser: the first finds where the text is, the second reads the letters of each piece and says how sure it is. Pieces it is unsure of, such as Hindi or Tamil names, go first to a small PaddleOCR model for Hindi, then to `Tesseract` models of eight Indian scripts (`src/lib/names.ts`). If the bill still does not add up, Tesseract reads the whole photo too and the better reading is kept (`src/lib/read.ts`).
 2. **Understanding the text.** Plain rules, no guessing by AI. "Grand Total" beats "Sub Total", a line with a name and an amount is an item, and so on. The items, tax and discount are then added up and compared with the total. See `src/lib/parse.ts`.
-3. **Checking.** Anything the rules are unsure of is marked. Nothing is saved until the user presses Save.
+3. **Hindi spelling.** Names read from handwriting are often a letter off. `src/lib/spelling.ts` compares them with 486 words common on Indian bills. How likely each letter is to be mistaken for another was learned from 520 test words. It only suggests; one tap accepts.
+4. **Checking.** Anything the rules are unsure of is marked. Nothing is saved until the user presses Save.
 4. **Saving.** Records and original files go into IndexedDB, the browser's own database. See `src/lib/store.ts`.
 5. **Working offline.** A service worker (`public/sw.js`) keeps a copy of the app, so it opens without internet. It also receives bills shared from other apps on Android.
 
