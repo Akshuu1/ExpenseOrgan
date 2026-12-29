@@ -1,3 +1,4 @@
+import { nearest } from "./classifier";
 import { goodsInEnglish } from "./words";
 import type { Category, ItemKind } from "./types";
 
@@ -13,7 +14,7 @@ Bills & utilities: Electricity, Water, Gas, Internet & broadband, Mobile, DTH, O
 Health & personal care: Pharmacy, Medical, Dental, Salon & grooming, Personal care, Fitness
 Education: Books, Stationery, School fees, College fees, Courses, Exam fees
 Travel: Flights, Trains, Buses, Hotels, Local transport, Travel activities
-Home & living: Rent, Maintenance charges, Domestic help, Home cleaning, Repairs, Installation, Pest control, Security
+Home & living: Construction & labour, Rent, Maintenance charges, Domestic help, Home cleaning, Repairs, Installation, Pest control, Security
 Entertainment & subscriptions: Streaming, Music, Gaming, Events, Cinema, Software, Memberships
 Other: Gifts, Donations, Delivery & fees, Miscellaneous
 `;
@@ -124,10 +125,31 @@ const matcher = (words: string) =>
 const compiled = RULES.map(([id, kind, words]) => ({ id, kind, re: matcher(words) }));
 const compiledBills = BILL_RULES.map(([id, docType, words]) => ({ id, docType, re: matcher(words) }));
 
-/** `billCategory` breaks ties: "milk" in a cafe is still best filed with the cafe. */
+// What kind of thing a category holds, for names the rules above do not know.
+const KINDS: [RegExp, ItemKind][] = [
+  [/^home-living\/construction/, "other"], // both the mason and the cement
+  [/^other\/delivery/, "fee"],
+  [/^food-dining/, "food"],
+  [/^grocery|\/(pharmacy|personal-care|fuel|stationery|home-improvement|plumbing)$/, "consumable"],
+  [/^(home-living|bills|travel|entertainment|health)|\/(public|taxi|parking|tolls|vehicle-servicing|vehicle-repairs|laundry|alterations|school|college|courses|exam)/, "service"],
+  [/^(electronics|home-furniture|shopping|education|transport)/, "product"],
+];
+const kindOf = (id: string): ItemKind => RULES.find((r) => r[0] === id)?.[1] ?? KINDS.find(([re]) => re.test(id))?.[1] ?? "other";
+
+const ALIKE = 0.3; // how much a name must look like an example we know before it is filed with it
+
+/**
+ * The learned examples decide when the name looks enough like one of them, then the keyword rules.
+ * `billCategory` breaks ties: "milk" in a cafe is still best filed with the cafe.
+ */
 export function classifyItem(description: string, billCategory = ""): { categoryId: string; kind: ItemKind } {
   const name = goodsInEnglish(description);
-  const hit = compiled.find((r) => r.re.test(name));
+  const rule = compiled.find((r) => r.re.test(name));
+  const like = nearest(description);
+  // Stay with the rules when they are the better witness: a repair or a fee, or a word we had to translate.
+  const translated = name !== description && !/[\u0900-\u097f]/.test(description);
+  const need = rule && (translated || rule.kind === "service" || rule.kind === "fee") ? 0.6 : like && isKept(like.categoryId) && like.categoryId !== rule?.id ? 0.45 : billCategory ? 0.4 : ALIKE;
+  const hit = like && like.alike >= need ? { id: like.categoryId, kind: rule?.id === like.categoryId ? rule.kind : kindOf(like.categoryId) } : rule;
   const dining = billCategory.startsWith("food-dining");
   if (hit && !(dining && hit.kind !== "fee")) return { categoryId: hit.id, kind: hit.kind };
   if (dining) return { categoryId: hit?.id.startsWith("food-dining") ? hit.id : billCategory, kind: "food" };

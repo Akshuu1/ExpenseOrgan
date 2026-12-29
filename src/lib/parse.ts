@@ -1,4 +1,5 @@
-import { classifyBill, classifyItem, UNSORTED } from "./categories";
+import { classifyBill, classifyItem, isKept, UNSORTED } from "./categories";
+import { suggestSpelling, topicOf } from "./spelling";
 import { dropSigns, findCurrency, THOUSANDTHS, WHOLE } from "./currency";
 import { makeDate, MONTHS } from "./dates";
 import { money, toPaise } from "./money";
@@ -582,7 +583,7 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
   const proven = isUtility ? null : rowsByNumbers(lines);
   // With a labelled total, the numbers win only when they reach it and the rows read so far do not.
   const bare = proven && (labelled.length ? labelled.includes(proven.total) && proven.items.length > items.length && items.reduce((a, i) => a + i.total, 0) !== proven.total : !items.length || items.every((i) => i.check || i.qty === 1)) ? proven : null;
-  if (bare) items.splice(0, items.length, ...bare.items.map((i, n) => ({ description: i.name || `Item ${n + 1} (name not clear)`, kind: "other" as const, categoryId: bill.categoryId || UNSORTED, qty: i.qty, unit: "", unitPrice: i.price, total: i.total, serial: "", warrantyMonths: 0, check: false })));
+  if (bare) items.splice(0, items.length, ...bare.items.map((i, n) => ({ description: i.name || `Item ${n + 1} (name not clear)`, ...(i.name ? classifyItem(i.name, bill.categoryId) : { kind: "other" as const, categoryId: bill.categoryId || UNSORTED }), qty: i.qty, unit: "", unitPrice: i.price, total: i.total, serial: "", warrantyMonths: 0, check: false })));
 
   // --- does it add up? ---
   const charges = summary.filter((l) => FEE.test(l) && !TAX.test(l)).reduce((a, l) => a + (amountAfter(l, FEE) ?? 0), 0);
@@ -636,12 +637,22 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
   if (!date) issues.push(part ? "The year of the date could not be read. Please pick it below the date." : "No date was found.");
   if (!total) issues.push("No total was found. Please type it in.");
 
+  // A name we cannot file may be misread: "लेनर वेमेन्" is filed as what it most likely was, "लेबर पेमेंट". The name itself stays.
+  const topic = language === "hi" ? topicOf(text) : "";
+  if (language === "hi") for (const i of items) {
+    if (i.categoryId !== UNSORTED) continue;
+    const maybe = suggestSpelling(i.description, topic);
+    if (maybe.length === 1) Object.assign(i, classifyItem(maybe[0]));
+  }
   let categoryId = bill.categoryId;
   if (items.length && (!categoryId || !categoryId.includes("/"))) {
     // No clue from the shop: use the category most of the money went to.
     const by = new Map<string, number>();
     for (const i of items) by.set(i.categoryId, (by.get(i.categoryId) ?? 0) + i.total);
-    categoryId = [...by].sort((a, b) => b[1] - a[1])[0][0];
+    const [most, sum] = [...by].sort((a, b) => b[1] - a[1])[0];
+    categoryId = most;
+    // Things we could not file go with the rest when most of the bill is one kind, unless that would put them in Products.
+    if (sum > items.reduce((a, i) => a + i.total, 0) / 2 && !isKept(most)) for (const i of items) if (i.categoryId === UNSORTED) i.categoryId = most;
   }
 
   const pay = [["UPI", /\bupi\b|gpay|google pay|phonepe|paytm/i], ["Card", /\bcard\b|\bcarte\b|\bemv\b|visa|mastercard|rupay/i], ["Cash", /\bcash\b(?!\s*(memo|bill))/i], ["Net banking", /net\s*banking|neft|imps/i]] as const;

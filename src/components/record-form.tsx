@@ -3,7 +3,7 @@ import { Paperclip, Plus, Split, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { classifyItem, isKept, isMonthly } from "@/lib/categories";
+import { classifyItem, isKept, isMonthly, UNSORTED } from "@/lib/categories";
 import { addDays, addMonths, daysBetween, lastTimes, nextOccurrence, pretty, today } from "@/lib/dates";
 import { findDuplicates, findOriginal, findRepaired, isMoneyIn as comesBack, waitingRefunds } from "@/lib/duplicates";
 import { ACCEPT, attachOps } from "@/lib/intake";
@@ -92,6 +92,12 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
   const up = (p: Partial<Transaction>) => setT((x) => ({ ...x, ...p }));
   const money_ = (n: number) => money(n, t.currency);
 
+  /** File a new or corrected name, but never over a category that is already there. */
+  const filed = (r: Row, name: string): Partial<Row> => {
+    if (!name.trim() || (r.categoryId && r.categoryId !== UNSORTED)) return {};
+    const g = classifyItem(name, t.categoryId === UNSORTED ? "" : t.categoryId);
+    return { categoryId: g.categoryId, kind: g.kind, track: trackFor(g.kind, g.categoryId, Number(r.qty)) };
+  };
   const setRow = (rid: string, p: Partial<Row>) => setRows((rs) => rs.map((r) => {
     if (r.id !== rid) return r;
     const n = { ...r, ...p };
@@ -329,10 +335,10 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
             return (
               <li key={r.id} className={cx("rounded-xl border p-3 sm:p-4", r.check ? "border-2 border-ink" : "border-line")}>
                 <div className="flex items-end gap-2">
-                  <Text label={`Item ${n + 1}`} wrap="flex-1" value={r.description} onChange={(description) => setRow(r.id, { description })} onBlur={() => { if (r.description && !r.categoryId) { const g = classifyItem(r.description, t.categoryId); setRow(r.id, { categoryId: g.categoryId, kind: g.kind, track: trackFor(g.kind, g.categoryId, Number(r.qty)) }); } }} />
+                  <Text label={`Item ${n + 1}`} wrap="flex-1" value={r.description} onChange={(description) => setRow(r.id, { description })} onBlur={() => setRow(r.id, filed(r, r.description))} />
                   <Button look="text" aria-label={`Remove item ${n + 1}`} onClick={() => setRows(rows.filter((x) => x.id !== r.id))}><Trash2 size={20} aria-hidden /></Button>
                 </div>
-                <DidYouMean names={spelling.get(r.description)} onPick={(description) => setRow(r.id, { description })} />
+                <DidYouMean names={spelling.get(r.description)} onPick={(description) => setRow(r.id, { description, ...filed(r, description) })} />
                 <div className="mt-3 grid grid-cols-6 gap-3">
                   <Text wrap="col-span-2" label="Qty" inputMode="decimal" className="num" value={r.qty} onChange={(qty) => setRow(r.id, { qty })} />
                   <Amount currency={t.currency} wrap="col-span-2" label="Each" value={r.unitPrice} onChange={(unitPrice) => setRow(r.id, { unitPrice })} />
