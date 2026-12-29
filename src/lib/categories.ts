@@ -10,7 +10,7 @@ Grocery & household: Fruits & vegetables, Food & groceries, Dairy, Packaged food
 Food & dining: Restaurants, Cafes, Food delivery, Takeaway, Bakery, Snacks, Beverages
 Home & furniture: Furniture, Decor, Kitchenware, Bedding, Home improvement, Electrical supplies, Plumbing
 Transport & vehicles: Fuel, Public transport, Taxi & ride-hailing, Parking, Tolls, Vehicles, Vehicle servicing, Vehicle repairs, Vehicle accessories
-Bills & utilities: Electricity, Water, Gas, Internet & broadband, Mobile, DTH, Other utilities
+Bills & utilities: Electricity, Water, Gas, Internet & broadband, Mobile, DTH, Insurance, Other utilities
 Health & personal care: Pharmacy, Medical, Dental, Salon & grooming, Personal care, Fitness
 Education: Books, Stationery, School fees, College fees, Courses, Exam fees
 Travel: Flights, Trains, Buses, Hotels, Local transport, Travel activities
@@ -99,6 +99,10 @@ const SHOP_RULES: [string, string][] = [
   ["home-furniture/home-improvement", "hardware|paint house|sanitary"],
   ["education/books", "book depot|book store|book shop"],
   ["education/stationery", "stationer|stationery"],
+  ["bills-utilities/insurance", "insurance|assurance"],
+  ["food-dining/bakery", "bakery|bakers|bäckerei|backerei|boulangerie|patisserie|konditorei|panaderia"],
+  ["health-personal-care/salon-grooming", "salon|beauty parlour|hair studio|barber"],
+  ["transport-vehicles/parking", "parking"],
 ];
 
 // Whole-bill rules: the merchant or the wording says what kind of bill this is.
@@ -113,18 +117,21 @@ const BILL_RULES: [string, string, string][] = [
   ["entertainment-subscriptions/music", "Subscription receipt", "spotify|gaana|jiosaavn|apple music"],
   ["entertainment-subscriptions/software", "Subscription receipt", "adobe|microsoft 365|google one|icloud|github|notion"],
   ["health-personal-care/fitness", "Subscription receipt", "gym|fitness|cult.fit|yoga"],
-  ["entertainment-subscriptions/cinema", "Travel receipt", "pvr|inox|cinepolis|bookmyshow"],
+  ["entertainment-subscriptions/cinema", "Travel receipt", "pvr|inox|cinepolis|bookmyshow|cinemas|multiplex"],
   ["travel/flights", "Travel receipt", "indigo|air india|akasa|spicejet|boarding pass|pnr|flight"],
+  ["travel/buses", "Travel receipt", "bus ticket|redbus|abhibus"],
   ["travel/trains", "Travel receipt", "irctc|railway"],
   ["travel/hotels", "Travel receipt", "hotel stay|room rent|check-in|check in date|oyo"],
   ["transport-vehicles/taxi-ride-hailing", "Travel receipt", "uber|ola cab|rapido|trip fare|ride fare"],
   ["transport-vehicles/fuel", "Shopping receipt", "petrol pump|indian oil|bharat petroleum|hindustan petroleum|petrol|diesel"],
+  ["transport-vehicles/vehicle-servicing", "Repair invoice", "auto works|motor works|auto garage|car care|odometer|brake pad|wheel alignment|vehicle service"],
+  ["bills-utilities/insurance", "Bill", "premium receipt|total premium|policy holder"],
   ["home-living/repairs", "Repair invoice", "service centre|service center|repair|job card|job sheet|technician"],
   ["food-dining/food-delivery", "Restaurant receipt", "swiggy|zomato"],
   ["food-dining/cafes", "Restaurant receipt", "cafe|coffee|starbucks"],
   ["food-dining/restaurants", "Restaurant receipt", "restaurant|kitchen|dhaba|bhavan|biryani|fssai.*table|table no|covers|dine in|dine-in|kot"],
   ["health-personal-care/pharmacy", "Shopping receipt", "pharmacy|medical store|medicals|chemist|apollo|medplus|netmeds"],
-  ["grocery-household/food-groceries", "Grocery bill", "supermarket|super market|kirana|grocery|provision|dmart|d-mart|more retail|reliance fresh|bigbasket|blinkit|zepto|nature's basket|spencer"],
+  ["grocery-household/food-groceries", "Grocery bill", "supermarket|super market|hypermarket|mini mart|minimart|kirana|grocery|provision|dmart|d-mart|more retail|reliance fresh|bigbasket|blinkit|zepto|nature's basket|spencer"],
   ["home-furniture/decor", "Shopping receipt", "zara home|home centre|h&m home|chumbak"],
   ["shopping-fashion/clothing", "Shopping receipt", "zara|h&m|westside|zudio|pantaloons|lifestyle|myntra|garments|textiles|fashion|apparel|boutique"],
   ["electronics-appliances", "Retail invoice", "croma|reliance digital|vijay sales|electronics|samsung|lg electronics|imei"],

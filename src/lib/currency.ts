@@ -22,6 +22,9 @@ const DOLLARS: [string, RegExp][] = [
   ["AUD", /australia|\bABN\b|sydney|melbourne|\bNSW\b/i], ["NZD", /new zealand|auckland/i], ["CAD", /canada|\bHST\b|\bPST\b|ontario|toronto|quebec|\bTVQ\b/i], ["SGD", /singapore/i], ["HKD", /hong ?kong|香港/i], ["TWD", /taiwan|統一編號|統編/i],
 ];
 
+/** A bill in English with no currency on it at all: the city is a hint, and the person is asked to check. */
+const GULF: [string, RegExp][] = [["AED", /\b(dubai|abu dhabi|sharjah)\b/i], ["SAR", /\b(riyadh|jeddah|dammam)\b/i], ["QAR", /\bdoha\b/i]];
+
 const INDONESIAN = /\b(indonesia|jakarta|bandung|surabaya|kembali|tunai|pajak|pb1|nasi|ayam|goreng|kopi|susu|es teh|roti|bakso|mie|go-?pay|ovo|bca|mandiri|bri)\b/i;
 /** "72.000" is seventy-two thousand when several amounts look like that and none on the bill has cents. */
 export const pointsAreThousands = (text: string) => (text.match(/(?<![\d.,])\d{1,3}(?:\.\d{3})+(?![\d.,])/g)?.length ?? 0) > 1 && !/\d[.,]\d{2}(?![\d.]|\s?%)/.test(text);
@@ -31,7 +34,8 @@ export function findCurrency(text: string, language = ""): { code: string; guess
   const flat = plain(text);
   if (/\b(CGST|SGST|IGST|GSTIN|FSSAI)\b/i.test(text)) return sure("INR");
   if (/\bSDN\.?\s*BHD\b/i.test(text)) return sure("MYR"); // the Malaysian "Pvt Ltd"
-  const [best, seen] = SIGNS.map(([code, re]) => [code, text.match(re)?.length ?? 0] as const).reduce((a, b) => (b[1] > a[1] ? b : a));
+  // The code in letters breaks a tie: next to "TOTAL AED", a single "€" is a misread scrap.
+  const [best, seen] = SIGNS.map(([code, re]) => [code, (text.match(re)?.length ?? 0) + (new RegExp(`\\b${code}\\b`).test(text) ? 0.5 : 0)] as const).reduce((a, b) => (b[1] > a[1] ? b : a));
   if (seen && best === "INR") return sure(/pakistan|karachi|lahore|islamabad/i.test(flat) ? "PKR" : /sri lanka|colombo/i.test(flat) ? "LKR" : /nepal|kathmandu/i.test(flat) ? "NPR" : "INR");
   const dollars = text.match(/\$\s?\d|\d\s?\$/g)?.length ?? 0;
   if (seen && seen >= dollars) return sure(best);
@@ -48,7 +52,8 @@ export function findCurrency(text: string, language = ""): { code: string; guess
   if ((text.match(/\bR\s?\d[\d\s]*\.\d{2}\b/g)?.length ?? 0) > 1) return sure("ZAR");
   // Malay and Indonesian look alike, but only rupiah are written "23.000", with no cents anywhere.
   if ((language === "ms" || !usual || language === "en") && pointsAreThousands(text) && (language === "ms" || INDONESIAN.test(flat))) return { code: "IDR", guess: true };
-  return { code: usual, guess: usual !== "" };
+  const city = usual ? undefined : GULF.find(([, re]) => re.test(flat));
+  return { code: city?.[0] ?? usual, guess: !!city || usual !== "" };
 }
 
 /** Prices in these are whole numbers, and a point separates thousands: "Rp 25.000". */

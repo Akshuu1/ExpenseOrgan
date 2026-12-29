@@ -367,3 +367,39 @@ it("stays quick on a PDF whose text is one endless line", () => {
   parseBill(Array(8).fill("12.50 ".repeat(2000)).join("\n"), "pdf-text");
   expect(Date.now() - start).toBeLessThan(3000);
 });
+describe("what the last round of new bills showed", () => {
+  const items = (text: string, engine: "ocr" | "pdf-text" = "ocr", lang = "") => parseBill(text, engine, lang).items.map((i) => [i.description, i.qty, i.total]);
+  it("finds the seller under a heading with two columns", () =>
+    expect(parseBill("Tax Invoice\nSold By:  Shipping Address:\nEastgate Retail Pvt Ltd  Asha Rao\nHoskote 562114  Flat 2, Kochi 682020\nTOTAL:  300.00", "pdf-text").merchant).toBe("Eastgate Retail Pvt Ltd"));
+  it("keeps the cylinder on a gas bill", () =>
+    expect(items("SHREE GAS AGENCY\nLPG Distributor\nCash Memo No: 2-00011774\nParticulars    Qty  Rate    Amount\n14.2 Kg LPG Cylinder    1    1103.00  1103.00\nTotal Amount Rs. 1103.00")).toEqual([["14.2 Kg LPG Cylinder", 1, 110300]]));
+  it("reads a quantity printed over its row", () =>
+    expect(items("Backhaus\nBrot    5,20 B\n6 x 0,90\nBrezel    5,40 B\n3 x 3,20\nKuchen    9,60 B\nSUMME EUR    20,20", "ocr", "de")).toEqual([["Brot", 1, 520], ["Brezel", 6, 540], ["Kuchen", 3, 960]]));
+  it("tells quantities from serial numbers at the start of the rows", () => {
+    expect(items("Green Cafe\n2 Soup    17.00\n2 Pasta    37.80\n1 Water    4.10\nTotal    58.90")).toEqual([["Soup", 2, 1700], ["Pasta", 2, 3780], ["Water", 1, 410]]);
+    expect(items("Green Cafe\n1 Soup    17.00\n2 Pasta    37.80\n3 Water    4.20\nTotal    59.00").map((i) => i[1])).toEqual([1, 1, 1]);
+  });
+  it("keeps a name whose words were read with a gap", () =>
+    expect(items("Glow Salon\nService    Qty    Amt\nHair Cut    1  600.00\nHair  Spa    1  900.00\nSubtotal    1500.00\nTotal    1500.00")).toEqual([["Hair Cut", 1, 60000], ["Hair Spa", 1, 90000]]));
+  it("takes a tax row for tax, not for something bought", () => {
+    const x = parseBill("Quickcabs\n17 Nov 2026\nTrip ID CRN581209\nRide Fare    389.14\nAccess Fee    28.00\nTaxes (GST 5%)    20.86\nTotal Bill    Rs 438.00", "ocr");
+    expect([x.items.length, x.tax, x.total, x.invoiceNo, x.issues]).toEqual([2, 2086, 43800, "CRN581209", []]);
+  });
+  it("does not sell the vehicle, the policy holder or the gross amount", () => {
+    expect(items("Mall Parking\nTicket No: T-551\nVehicle: UP16 CB 9021\nAmount Paid: Rs 120.00")).toEqual([]);
+    expect(items("Mega Hypermarket\nItem    Qty  Rate    Amount\nRice    1  389.00    389.00\nOil    3  159.00    477.00\nGross    866.00\nDiscount    -66.00\nNET TOTAL    800.00").length).toBe(2);
+  });
+  it("trusts the printed code over one stray sign, and keeps the dates we eat", () => {
+    const x = parseBill("Noor Mini Mart\nItem    Qty Price Total\nBread    3  5.00 15.00\nDates Premium    1 42.00 42.00\nWater € 6x1.5L    1 19.00 19.00\nTOTAL AED    76.00", "ocr");
+    expect([x.currency, x.items.length]).toEqual(["AED", 3]);
+  });
+  it("reads a code stuck to the word total, and asks when only the city is known", () => {
+    expect(parseBill("Rose Restaurant\nDeira, Dubai\nHummus    40.00\nVAT 5%    2.00\nTOTALAED    42.00", "ocr").currency).toBe("AED");
+    const x = parseBill("Rose Restaurant\nDeira, Dubai\nHummus    40.00\nTotal    40.00", "ocr");
+    expect([x.currency, x.issues.some((i) => /our guess/.test(i))]).toEqual(["AED", true]);
+  });
+  it("gives a warranty only to the thing it names", () => {
+    const x = parseBill("City Electronics\nItem    Qty    Rate    Amount\nRefrigerator 265L    1    29500.00    29500.00\nVoltage Stabilizer    1    2490.00    2490.00\nTotal    31990.00\nWarranty 1 Year on refrigerator", "ocr");
+    expect(x.items.map((i) => i.warrantyMonths)).toEqual([12, 0]);
+  });
+});

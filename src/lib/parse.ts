@@ -90,7 +90,7 @@ export function findPartDate(line: string): { date: string; dayMonth: string } |
 }
 
 const GSTIN = /\b\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d][ZX][A-Z\d]\b/; // the X is for bills that print it half hidden, "07BGUPD3647XXXX"
-const SUBTOTAL = /sub[\s-]*total|taxable (value|amount)|total before tax/i;
+const SUBTOTAL = /sub[\s-]*total|taxable (value|amount)|total before tax|^\W*gross(?:\s+(?:total|amount|amt|value))?\W*(?:rs\.?|₹)?\s*[\d,.]+\s*$/i;
 const TAX = /\b(c\s?gst|s\s?gst|i\s?gst|ut\s?gst|cess|vat|gst|total tax|tax amount)\b|^\W*(sales\s*)?tax\b(?!\s*(invoice|id|no|code|reg))/i;
 const DISCOUNT = /\b(discount|coupon|promo)\b/i;
 const ROUND = /round(ed|ing)?[\s-]*off|rounding|round\s*adj/i;
@@ -102,16 +102,20 @@ const STRONG_TOTAL = /^\W*(?:amount|amt)\.?\s*(?:\((?:rs\.?|inr|₹)\))?\s*[:=]\
 // Up to two scraps of misread background may stand before the word.
 const TOTAL = /^\W*(?:\d{1,2} item\(?s?\)?\s+)?(?:(?!sub|gst|vat|tax|qty|net)\w{1,3}(?:\W*[|:=\\-]\W*|\s{2,})){0,2}(?:t[o0.]t[ae][l1i]\b|montant\b(?!\s*(?:tva|ht))|gesamt|summe\b|importe\b)/i;
 const NOT_TOTAL = /total\s*(\d+\s*%|items?|qty|quantity|savings?|tax|c?s?gst|vat|discount|disc|units|pcs|saving)|item\s*count|qty\s*count|you saved|in words/i;
-const HEADER = /(d[ie]scri?ption|particulars|item|product|goods|commodity|\bhsn\b)/i;
-const HEADER_NUM = /(qty|quantity|rate|price|amount|mrp|total)/i;
+const HEADER = /(\bservices?\s{2,}|d[ie]scri?ption|particulars|item|product|goods|commodity|\bhsn\b)/i;
+const HEADER_NUM = /(qty|quantity|\bamt\b|rate|price|amount|mrp|total)/i;
 const FEE = /service charge|freight|delivery|shipping|packing|packaging|loading|convenience fee|platform fee|handling/i;
-const META = /gstin|invoice|bill no|receipt no|\b(?:(?:tele)?phone|mobile|mob)\b\s*(?:no\b|number\b|num\b|[.:]|\+|\(?\d{4,})|ph[.:]|tel[.:]|email|@|www\.|address|order (no|id)|customer|fssai|\bpan\b|cin[.:]|date|time|cashier|\btrans[.:]|terminal|table no|state code|consumer|account no|ship to|bill to/i;
+const META = /gstin|invoice|bill no|receipt no|\b(?:(?:tele)?phone|mobile|mob)\b\s*(?:no\b|number\b|num\b|[.:]|\+|\(?\d{4,})|ph[.:]|tel[.:]|email|@|www\.|address|order (no|id)|customer|fssai|\bpan\b|cin[.:]|date(?!s\b)|time|cashier|\btrans[.:]|terminal|table no|state code|consumer|account no|ship to|bill to/i;
 /** Bank details, addresses and small print. They hold numbers, but nobody bought them. */
 /** The summing up at the foot of a bill, which can look like a row: "Total Qty  2  101.76". */
 const SUMMING_UP = /^\W*(?:(?:tot(?:al)?\.? (?:qty|quantity|items?)|sub\W?t[o0][a-z0-9]{1,3}|item count|round(?:ing|ed)? ?(?:adj\w*|off)?|(?:no )?gst(?: \w{1,3}){0,2}(?: (?:amt|amount))?)\W*(?:rm)?[\d.,:\s@%-]*|(?:8|10)%対象.*)$/i;
-const NOT_BOUGHT = /^\W*(?:(?:rate|volume|density|quantity|qty|pump|nozzle)\b[^\d:]*:|(?:(?:no\.? of|total)\s+)?items?\s*[:(]\s*\d)|\b(ifsc|swift|micr|branch|bank name|upi ?id|jurisdiction|declaration|place of supply|reverse charge|e-?way|vehicle (?:no|number)|our risk|subject to|terms (?:&|and|of))\b|^\W*(?:state|a\/c|pin ?code)\b(?! bank)/i;
+const NOT_BOUGHT = /^\W*(?:(?:rate|volume|density|quantity|qty|pump|nozzle)\b[^\d:]*:|(?:(?:no\.? of|total)\s+)?items?\s*[:(]\s*\d)|\b(ifsc|swift|micr|branch|bank name|upi ?id|jurisdiction|declaration|place of supply|reverse charge|e-?way|vehicle (?:no|number)|our risk|subject to|terms (?:&|and|of))\b|^\W*(?:state|a\/c|pin ?code)\b(?! bank)|^\W*(?:vehicle|policy ?holder|insured|patient|passenger|guest|student|consumer)\b[^:]*:/i;
 /** Card slips and tills print long reference numbers. Nothing on such a line is ever money. */
 const REFERENCE = /(op[eé]ration|op[eé]raci[oó]n|operazione|transaction|autori[sz]a\w*|authori[sz]ation|approval|auth|reference|ref|rrn|utr|txn|trans|terminal|merchant|batch|trace|stan|slip|member|token)\W{0,3}(num\w*|n[o°º]|nr|code|id|#|:)/iu;
+/** A row that is only the tax, printed among the things bought: "Taxes (GST 5%)  20.86". */
+const TAX_ROW = /^\W*(?:tax(?:es)?|[csi]?\s?gst|vat)\b[\s\d.%@()]*(?:(?:[csi]?gst|vat)\b[\s\d.%@()]*)?$/i;
+/** Tickets and trips have no bill number. The number printed on them does the same job. */
+const OTHER_NO = /\b(?:cash\s*memo|folio|ticket|booking|trip|ride|job\s*card)\s*(?:no\b|number\b|id\b|#)\s*[.:#-]*\s*([A-Z0-9][A-Z0-9/-]*\d[A-Z0-9/-]*)/i;
 const FOOTER = /thank|visit again|terms|payment|paid by|upi|card|cash|change|authori[sz]|signature|e\.?\s?&\s?o|exchange|return/i;
 const ADDRESS = /\b(road|rd|street|st|nagar|floor|sector|layout|cross|main|colony|marg|plot|shop no|complex|\d{6})\b/i;
 /** A heading or a labelled number, never small print such as "No refund" or "Refund policy". */
@@ -128,7 +132,7 @@ const COUNTED = /\b(qty|quantity|nos?|pcs|units?|rate|price|mrp|each|hours?|days
 const LEGAL_WORDS = /\b(pvt|private|limited|ltd|llp|sdn|bhd|inc|gmbh|llc|plc)\b/gi;
 const EAST = /株式会社|有限会社|合同会社|有限公司|주식회사|\(주\)/;
 /** The rest of a name that did not fit on one line. */
-const GOES_ON = /^\W*(?:co\.?\s*)?(?:\([A-Z]+\)\s*)?(?:(?:restaurant|holdings)\s+)?(?:sdn|bhd|pvt|private limited|ltd|llp|s\/b|enterprise)\b|^\W*(?:trading|enterprises?|restaurant)\W*$/i;
+const GOES_ON = /^\W*(?:co\.?\s*)?(?:\([A-Z]+\)\s*)?(?:(?:restaurant|holdings)\s+)?(?:sdn|bhd|pvt|private limited|ltd|llp|s\/b|enterprise)\b|^\W*(?:trading|enterprises?|restaurant|parking)\W*$/i;
 const BUYER = /\b(?:bill(?:ed)?|ship(?:ped)?|sold) to\b|\b(?:buyer|consignee)\b|^\W*to\s*:|御中|様|귀하|ลูกค้า/i;
 const PLACE_ABROAD = /\b(?:jalan|jln|jl|lorong|persiaran|lebuh(?:raya)?|kawasan)\b|\b(?:lot|unit|no)\b\W*[a-z]?-?\d|^\W*\d+[a-z]?\s*,|\b(?:taman|tmn)\b/i;
 const SMALL_PRINT = /goods sold|not return|\bthank|\btq\b|\bwarning\b|\berror\b|home of|please (?:call|come|visit)|feedback|redeem|shopping with|合計|品名|請求|^\W*(?:item|state|pos|bill|company|co)\b\W*(?:no\b.*|:.*)?$|\bre[gf]\w*\.?\s*n[o0]\b|^\W*(?:tax|inv\w*|cash sales?|total|gst|cele)\W*$|\d[.,]\d{2}\b|\boriginal\b/i;
@@ -144,7 +148,12 @@ function notName(l: string, own: string): boolean {
 
 /** `lines` are in English and decide what a line is; `raw` has the bill's own words, which we keep. */
 function findMerchant(lines: string[], raw: string[]): { value: string; how: Certainty } {
-  for (const l of lines) {
+  for (const [i, l] of lines.entries()) {
+    // "Sold By:    Shipping Address:" are two columns, and the names stand below them.
+    const col = l.split(/\s{2,}/).findIndex((c) => /^\W*(?:sold by|seller|billed by)\W*$/i.test(c));
+    const under = col < 0 ? "" : tidy(raw[i + 1]?.split(/\s{2,}/)[col] ?? "");
+    if (hasWord(under)) return { value: nameCase(under), how: "labelled" };
+    if (col >= 0) continue;
     const m = l.match(/(?:sold by|seller|merchant|billed by)\s*[:\-]\s*(.+)/i);
     if (m && /[a-z]{3}/i.test(m[1])) return { value: nameCase(tidy(m[1])), how: "labelled" };
   }
@@ -152,10 +161,13 @@ function findMerchant(lines: string[], raw: string[]): { value: string; how: Cer
   const column = (l: string, i = Math.max(0, l.split(/\s{2,}/).findIndex(hasWord))) => l.split(/\s{2,}/)[i] ?? "";
   // "SWC  ENTERPRISE  SDN BHD" is one name in wide print, not three columns.
   const close = (l: string) => ((LEGAL.test(l) || (COMPANY.test(l) && l === l.toUpperCase() && !/invoice/i.test(l))) && !META.test(l) && !/\s{3,}/.test(l) ? l.replace(/\s+/g, " ") : l);
+  // Where columns stand four spaces apart, two spaces between words are only loose print: "माऊली किराणा  दुकान".
+  const wide = raw.filter((l) => /\S {4,}\S/.test(l)).length > 2;
+  const loose = (l: string) => (wide && /^[\p{L}\p{M}.&' ]+$/u.test(l) && !/ {3}/.test(l) ? l.replace(/ {2}/g, " ") : l);
   const top: { l: string; own: string }[] = [];
   let buyer = false;
   for (let i = 0; i < Math.min(lines.length, 14) && top.length < 8; i++) {
-    const [line, mine] = [lines[i], raw[i]].map((x) => close(x.replace(/\s*\b(?:tax\s+|t?ax\s+)(?:invoice|receipt)\b.*$/i, "")));
+    const [line, mine] = [lines[i], raw[i]].map((x) => close(loose(x).replace(/\s*\b(?:tax\s+|t?ax\s+)(?:invoice|receipt)\b.*$/i, "")));
     if (!line.trim()) continue;
     if (TABLE_TOP.test(line)) break; // from here on it is the things that were bought
     const l = (hasWord(column(line)) ? column(line) : line).replace(REG_NO, ""), own = (hasWord(column(line)) ? column(mine) : mine).replace(REG_NO, "");
@@ -278,6 +290,14 @@ function parseItem(raw: string, hasHsn: boolean, decimals: boolean): Omit<Extrac
 const UNIT = "nos?|pcs?|pieces?|pkts?|packets?|packs?|box(?:es)?|sets?|pairs?|doz(?:en)?|kgs?|gms?|ltrs?|mtrs?|mts?|rolls?|bags?|btls?|bottles?|strips?|units?|reams?|ctns?|cans?|hrs?|sq\\.?ft|each|ea";
 const COUNT = new RegExp(`^(\\d+(?:\\.\\d{1,3})?)(${UNIT})?\\.?$`, "i");
 const RATES = [3, 5, 12, 18, 28, 40];
+
+/** "Hair  Spa    1  900.00" under "Service  Qty  Amount": words that stand before the first number are one name. */
+function joinName(l: string, header: string): string {
+  const heads = header.trim().split(/\s{2,}/), at = heads.findIndex((h) => HEADER.test(h) || /service|treatment/i.test(h));
+  if (at < 0 || !/^\W*(?:qty|quantity|nos?|rate|price|mrp|amt|amount|total)\b/i.test(heads[at + 1] ?? "")) return l;
+  const unit = new RegExp(`^(?:${UNIT})\\W*$`, "i");
+  return l.replace(/^((?:\W*\d{1,3}\W*\s+)?[\p{L}\p{M}][\p{L}\p{M}.&' -]*?) {2,3}([\p{L}\p{M}]{3,})(?=\s|$)/u, (all, a: string, b: string) => (unit.test(b) ? all : `${a} ${b}`));
+}
 
 /**
  * A row of a tax invoice: serial, name, HSN, quantity, unit, rate, taxable value, tax and total, in any number
@@ -500,7 +520,7 @@ const joinThousands = (l: string, language: string) => (language !== "en" && (ST
 
 export function parseBill(original: string, engine: Extraction["engine"] = "ocr", hint = "", model?: TotalModel): Extraction {
   // No bill prints a line this long. Without a limit, a strange PDF could keep the app busy for minutes.
-  const tidyText = plainDigits(original.replace(/[^\n]{300}/g, "$&\n")).replace(/([-/.]20\d{2})(?=\d{2}:\d{2})/g, "$1 ").replace(/(?<![\p{L}\d.,])0(?=[a-z]{2})(?!kg|gm|ml|mm|cm|pcs|nos|ltr|ff)/gu, "O").replace(/\b([CSI]?GST|UTGST|VAT)(?=\d{1,2}(?:\.\d+)?\s*%)/gi, "$1 ").replace(/[\u3040-\u30ff\u3400-\u9fff](?: [\u3040-\u30ff\u3400-\u9fff]){2,}/g, (w) => w.replaceAll(" ", ""));
+  const tidyText = plainDigits(original.replace(/[^\n]{300}/g, "$&\n")).replace(/([-/.]20\d{2})(?=\d{2}:\d{2})/g, "$1 ").replace(/(?<![\p{L}\d.,])0(?=[a-z]{2})(?!kg|gm|ml|mm|cm|pcs|nos|ltr|ff)/gu, "O").replace(/\b(TOTAL|AMOUNT)(?=(?:AED|SAR|QAR|KWD|BHD|OMR|USD|EUR|GBP|SGD|MYR|INR)\b)/g, "$1 ").replace(/\b([CSI]?GST|UTGST|VAT)(?=\d{1,2}(?:\.\d+)?\s*%)/gi, "$1 ").replace(/[\u3040-\u30ff\u3400-\u9fff](?: [\u3040-\u30ff\u3400-\u9fff]){2,}/g, (w) => w.replaceAll(" ", ""));
   const language = hint || findLanguage(tidyText) || "en";
   const { code: currency, guess: guessed } = findCurrency(tidyText, language);
   const signless = currency === "INR" || !currency ? tidyText : dropSigns(language === "ja" ? tidyText.replace(/\\(?=\d)/g, "").replace(/(?<=\d)\s?[※軽*]/g, "") : tidyText);
@@ -563,6 +583,7 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
     }
     if (!date && /date|dt[.:]|dated/i.test(l) && !/expiry|exp\.|mfg|delivery date/i.test(l)) date = dateOn(l.slice(l.search(/date|dt[.:]/i))) || dateOn(l);
   }
+  if (!invoiceNo && !refund) invoiceNo = lines.map((l) => l.match(OTHER_NO)?.[1] ?? "").find((x) => x && !dateOn(x)) ?? "";
   // Online shops print the day of the order and the day of the bill. The bill's own counts.
   const itsOwn = lines.map((l) => { const at = l.search(/(?:invoice|bill|receipt)\s*date/i); return at < 0 ? "" : dateOn(l.slice(at)); }).find(Boolean);
   if (itsOwn) date = itsOwn;
@@ -611,7 +632,8 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
 
   // --- line items ---
   const items: ExtractedItem[] = [];
-  const isUtility = bill.docType === "Utility bill";
+  // A gas cylinder comes with a table of what was delivered. A meter reading does not.
+  const isUtility = bill.docType === "Utility bill" && !(bill.categoryId === "bills-utilities/gas" && headerAt >= 0 && /\b(?:qty|quantity)\b.*\b(?:rate|price)\b/i.test(lines[headerAt]));
   if (!isUtility) {
     const hasHsn = headerAt >= 0 && /hsn|sac/i.test(lines[headerAt]);
     const end = summaryAt < 0 ? lines.length : summaryAt;
@@ -619,7 +641,9 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
     const [qtyAt, rateAt] = headerAt < 0 ? [-1, -1] : [/\b(?:qty|quantity|nights?)\b/i, /\b(?:rate|price|mrp)\b/i].map((re) => lines[headerAt].search(re));
     const qtyFirst = qtyAt >= 0 && rateAt > qtyAt;
     const body = lines.slice(headerAt + 1, end);
-    const bodyOwn = own.slice(headerAt + 1, end);
+    const bodyOwn = own.slice(headerAt + 1, end).map((l) => (headerAt < 0 ? l : joinName(l, lines[headerAt])));
+    const leads: number[] = []; // the number each row starts with: a quantity, or only 1, 2, 3
+    let above: { qty: number; price: number } | null = null; // "6 x 0.90" printed over the row it explains
     const used = new Set<number>();
     /** A line that holds only an item's name, perhaps with its barcode. */
     const nameOn = (i: number) => {
@@ -656,6 +680,7 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
         Object.assign(last, { qty: Number(count[1]), unitPrice: toPaise(count[3]), unit: /^kg$/i.test(count[2]) ? "kg" : last.unit });
         continue;
       }
+      above = count ? { qty: Number(count[1]), price: toPaise(count[3]) } : above;
       if (count?.[2] && last) continue; // the same, but misread: no new row
       // Bottles brought back and price cuts sit among the rows as minus amounts: "-2.00 A" or "0.25-".
       const minus = l.match(/\p{L}.*?(?:-\s?(\d+\.\d{2})|(\d+\.\d{2})\s?-)\s*[A-Z]?$/u);
@@ -684,6 +709,18 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
           used.add(at);
         } else if (!/\p{L}{2}/u.test(it.description) || (headerAt < 0 && it.unitPrice === it.total && !it.check && amounts(l).length < 2)) continue; // a scrap, not an item
       }
+      const lead = Number(bodyOwn[n].match(/^\s*(\d{1,2})\s+(?=\p{L})/u)?.[1] ?? 0);
+      // "りんご4個": the count is stuck to the name.
+      const stuck = it.qty === 1 && it.unitPrice === it.total ? it.description.match(/^(.*[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af])\s?([2-9])(?:個|个|点|コ|件|개)$/u) : null;
+      if (above && it.qty === 1 && Math.abs(above.qty * above.price - it.total) <= 2) Object.assign(it, { qty: above.qty, unitPrice: above.price });
+      else if (stuck && it.total % Number(stuck[2]) === 0) Object.assign(it, { description: stuck[1], qty: Number(stuck[2]), unitPrice: it.total / Number(stuck[2]) });
+      // "2 Soup  8.00  16.00", with no column that says where the quantity is.
+      else if (lead > 1 && qtyAt < 0) {
+        const nums = amounts(l).slice(-2);
+        if (nums.length === 2 && (l.match(/\d\.\d{2}(?!\d)/g)?.length ?? 0) > 1 && lead * nums[0] === it.total) Object.assign(it, { qty: lead, unitPrice: nums[0], check: false });
+      }
+      above = null;
+      leads.push(lead);
       it.description = fixSpelling(it.description);
       const kind = classifyItem(it.description, bill.categoryId);
       // A name we do not know, but the tax code beside it says what it is: 99 is a service, 1 to 24 are food.
@@ -693,6 +730,17 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
       if (plan) kind.kind = "service"; // a promise, not a thing to own
       else if (priced) it.warrantyMonths = Number(w[1] ?? w[3]) * (/month/i.test(w[2] ?? w[4]) ? 1 : 12);
       items.push({ ...it, ...kind });
+    }
+    // "2 Soup  17.00", "2 Steak  37.80", "1 Water  4.10": numbers that do not count up are quantities, not serials.
+    const counts = leads.length === items.length && leads.every((q, i) => q > 0 && items[i].total % q === 0) && (leads.some((q, i) => i > 0 && q <= leads[i - 1]) || /^\W*(?:qty|quantity)\b/i.test(lines[headerAt] ?? ""));
+    if (counts) for (const [i, it] of items.entries()) if (it.qty === 1 && it.unitPrice === it.total) Object.assign(it, { qty: leads[i], unitPrice: it.total / leads[i] });
+    // "Warranty 1 Year on refrigerator" under the total: only for the thing it names, or the only thing on the bill.
+    for (const l of summary) {
+      const w = l.match(/warranty\s*[:\-]?\s*(\d+)\s*(year|yr|month)s?\b(.*)|(\d+)\s*(year|yr|month)s?\s*(?:\w+\s+)?warranty\b(.*)/i);
+      if (!w || /extended|void|\bno\b|\bnot\b|\bif\b/i.test(l)) continue;
+      const about = (w[3] ?? w[6] ?? "").toLowerCase().match(/[a-z]{4,}/g) ?? [];
+      const on = about.length ? items.filter((i) => about.some((x) => i.description.toLowerCase().includes(x))) : items.length === 1 ? items : [];
+      for (const i of on) if (i.kind === "product") i.warrantyMonths ||= Number(w[1] ?? w[4]) * (/month/i.test(w[2] ?? w[5]) ? 1 : 12);
     }
     // Delivery, service charge and packing printed under the subtotal are still rows on the bill.
     for (const l of summary) {
@@ -731,6 +779,11 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
     if (i.total % 100_00 === 0 || i.total / 100 <= total) Object.assign(i, { total: Math.round(i.total / 100), unitPrice: Math.round(i.unitPrice / 100), check: i.check || i.total / 100 > total });
     if (i.total > (total + discount) * 1.5) items.splice(items.indexOf(i), 1);
   }
+  // Tax printed among the rows is tax when the rest and the tax make up the total.
+  const taxRows = items.filter((i) => TAX_ROW.test(i.description));
+  const rowTax = taxRows.reduce((a, i) => a + i.total, 0);
+  if (rowTax && !tax && Math.abs(items.reduce((a, i) => a + i.total, 0) - discount + roundOff - total) <= 100) [tax, certainty.tax] = [rowTax, "labelled"];
+  if (tax === rowTax) for (const i of taxRows) items.splice(items.indexOf(i), 1);
   // These helped to find the total, but nobody bought a "Total Qty".
   for (const i of [...items]) if (SUMMING_UP.test(i.description)) items.splice(items.indexOf(i), 1);
   const itemSum = items.reduce((a, i) => a + i.total, 0);
@@ -762,7 +815,7 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
     }
   }
   if (items.some((i) => i.check)) issues.push("On the marked rows, quantity × price does not equal the row total.");
-  if (guessed && currency) issues.push(`The currency is not printed clearly. ${currency} is our guess from the language, so please check it.`);
+  if (guessed && currency) issues.push(`The currency is not printed clearly. ${currency} is our guess from the language or the place, so please check it.`);
   if (!currency && language !== "en") issues.push("The currency was not clear, so your main one is filled in. Please check it.");
   if (language !== "en" && subtotal && total && subtotal !== total && Math.abs(subtotal - discount + tax + roundOff + charges - total) > 5) subtotal = 0; // a row of the tax table, not a subtotal
   if (bare?.items.some((i) => !i.name)) issues.push(`Some item names could not be read, but the numbers were: each quantity times its rate${beforeTax ? " is" : ", and the total, are"} right. Please type in the names.`);
