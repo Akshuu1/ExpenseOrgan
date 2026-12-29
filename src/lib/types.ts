@@ -6,6 +6,9 @@ export type ItemKind = "product" | "consumable" | "food" | "service" | "fee" | "
 
 export type Category = { id: string; name: string; parentId: string | null; custom?: boolean };
 
+/** One payment towards a bill. The date is "" when nobody recorded it. */
+export type Payment = { amount: number; method: string; date: string };
+
 export type Transaction = {
   id: string;
   type: TxType;
@@ -24,7 +27,8 @@ export type Transaction = {
   total: number;
   amountPaid: number;
   payStatus: PayStatus;
-  payMethod: string;
+  payMethod: string; // several are joined, "UPI + Card"
+  payments?: Payment[]; // only when paid in parts or with a recorded date: see payments.ts
   dueDate: string;
   period: string; // billing period, as printed on the bill
   notes: string;
@@ -46,6 +50,7 @@ export type Item = {
   discount: number;
   tax: number;
   total: number;
+  notOwned?: boolean; // the user does not want this one in Products
 };
 
 export type Doc = {
@@ -166,6 +171,7 @@ export type ExtractedItem = {
   unit: string;
   unitPrice: number;
   total: number;
+  tax?: number; // already inside the total, on bills that print it on each row
   serial: string;
   warrantyMonths: number;
   check: boolean; // the numbers on this row did not multiply out
@@ -179,6 +185,7 @@ export type Extraction = {
   currency?: string; // printed on the bill; "" or missing when it does not say
   refund?: boolean; // a credit note or refund slip: money coming back
   corrects?: string; // the invoice number this corrected invoice replaces
+  payments?: Payment[]; // how the bill says it was split, when the parts add up to the total
   paid?: number; // an advance already paid, when the bill also prints the balance
   refundFor?: string; // the invoice number it says it refunds
   problem?: string; // what a repair bill says was wrong

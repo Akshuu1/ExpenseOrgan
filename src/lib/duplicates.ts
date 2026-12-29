@@ -54,6 +54,7 @@ export function findDuplicates(s: State, t: Pick<Transaction, "id" | "merchant" 
     const merchant = !!a && !!b && (a.includes(b) || b.includes(a));
     if (t.invoiceNo && norm(t.invoiceNo) === norm(o.invoiceNo) && (merchant || o.total === t.total) && (o.total === t.total || !t.date || !o.date || financialYear(o.date) === financialYear(t.date))) return [{ transaction: o, reason: "the same invoice number" }];
     if (t.total > 0 && o.total === t.total && o.date === t.date && (merchant || !a || !b)) return [{ transaction: o, reason: "the same date and amount" }];
+    if (t.total > 0 && merchant && o.payments?.some((p) => p.amount === t.total && p.date === t.date)) return [{ transaction: o, reason: "a payment of the same amount on that date" }];
     return [];
   });
 }
@@ -66,29 +67,43 @@ const DAY = 86_400_000;
  */
 export function duplicateIds(s: State, txs: Transaction[]): Set<string> {
   const near = new Map<string, Transaction[]>();
+  const parts = new Map<number, { key: string; date: string; t: Transaction }[]>();
   const add = (k: string, t: Transaction) => { const list = near.get(k); if (list) list.push(t); else near.set(k, [t]); };
   for (const t of s.transactions) {
     add(`${t.date}|${t.total}`, t);
-    add(`=${t.total}`, t);
     if (t.invoiceNo) add(`#${norm(t.invoiceNo)}`, t);
+    // A bill paid in parts shows up on statements as its parts.
+    const list = [{ amount: t.total, date: t.date }, ...(t.payments ?? [])];
+    list.forEach((p, i) => {
+      if (i && p.amount === t.total) return; // one payment for all of it is the bill itself
+      const part = { key: `${t.id}|${i}`, date: p.date || t.date, t };
+      const same = parts.get(p.amount);
+      if (same) same.push(part);
+      else parts.set(p.amount, [part]);
+      if (t.payments && p.date !== t.date) add(`${p.date}|${p.amount}`, t);
+      else if (t.payments && p.amount !== t.total) add(`${t.date}|${p.amount}`, t);
+    });
   }
   const used = new Set<string>();
   const found = new Set(txs.filter((t) => {
     const transactions = [...(near.get(`${t.date}|${t.total}`) ?? []), ...(t.invoiceNo ? near.get(`#${norm(t.invoiceNo)}`) ?? [] : [])];
     const same = transactions.length ? findDuplicates({ ...s, transactions }, t) : [];
-    same.forEach((d) => used.add(d.transaction.id));
+    same.forEach((d) => {
+      const part = parts.get(t.total)?.find((p) => p.t.id === d.transaction.id && p.date === t.date && !used.has(p.key));
+      if (part) used.add(part.key);
+    });
     return same.length > 0;
   }).map((t) => t.id));
   for (const t of txs) {
     const shop = norm(t.merchant || t.title);
     if (found.has(t.id) || !t.date || t.invoiceNo || !shop) continue;
-    const late = near.get(`=${t.total}`)?.find((o) => {
-      const days = (Date.parse(t.date) - Date.parse(o.date)) / DAY;
+    const late = parts.get(t.total)?.find(({ key, date, t: o }) => {
+      const days = (Date.parse(t.date) - Date.parse(date)) / DAY;
       const other = norm(o.merchant);
-      return !used.has(o.id) && days > 0 && days <= 3 && other.length > 2 && (shop.includes(other) || other.includes(shop)) && isMoneyIn(o.type) === isMoneyIn(t.type);
+      return !used.has(key) && days > 0 && days <= 3 && other.length > 2 && (shop.includes(other) || other.includes(shop)) && isMoneyIn(o.type) === isMoneyIn(t.type);
     });
     if (!late) continue;
-    used.add(late.id);
+    used.add(late.key);
     found.add(t.id);
   }
   return found;

@@ -4,20 +4,32 @@ import Link from "next/link";
 import { useState } from "react";
 import { WARRANTY_TAG } from "@/components/lists";
 import { ProductPhoto } from "@/components/product-photo";
-import { Empty, LinkButton, Page, Section, Tabs, Tag } from "@/components/ui";
+import { Button, Empty, LinkButton, Notice, Page, say, Section, Tabs, Tag, useBusy } from "@/components/ui";
 import { daysBetween, pretty, relative, today } from "@/lib/dates";
 import { money } from "@/lib/money";
+import { addToProductsOps, leaveOutOps, notInProducts } from "@/lib/owned";
 import { warrantyStatus, type WarrantyStatus } from "@/lib/reminders";
-import { currencyOf, useDB } from "@/lib/store";
+import { commit, currencyOf, newId, useDB } from "@/lib/store";
 
 const VIEWS = [["all", "Products"], ["warranties", "Warranties"], ["care", "Repairs and servicing"]] as const;
 
 export default function Products() {
   const db = useDB();
   const [view, setView] = useState<(typeof VIEWS)[number][0]>("all");
+  const [busy, run] = useBusy();
   const [q, setQ] = useState("");
   const add = <LinkButton look="main" href="/products/edit"><Plus size={18} aria-hidden />Add product</LinkButton>;
-  if (!db.products.length) return <Page title="Products"><Empty title="Nothing tracked yet" action={add}>Add things worth looking after: a fridge, phone, bike or sofa. Each one keeps its bill, warranty, repairs and total cost together.</Empty></Page>;
+  const missing = notInProducts(db);
+  const offer = missing.length > 0 && (
+    <div className="mb-6"><Notice>
+      <p><b>{missing.length} {missing.length === 1 ? "product" : "products"} on your bills {missing.length === 1 ? "is" : "are"} not here yet:</b> {missing.slice(0, 3).map((i) => i.description).join(", ")}{missing.length > 3 && ` and ${missing.length - 3} more`}.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button look="main" disabled={busy} onClick={() => run(async () => say(`${missing.length} added to Products`, await commit(addToProductsOps(db, missing, newId))))}>Add {missing.length === 1 ? "it" : "them"}</Button>
+        <Button look="text" disabled={busy} onClick={() => run(async () => say("Left out of Products", await commit(leaveOutOps(missing))))}>Leave out</Button>
+      </div>
+    </Notice></div>
+  );
+  if (!db.products.length) return <Page title="Products">{offer}<Empty title="Nothing here yet" action={add}>Products on the bills you save come here by themselves. You can also add a fridge, phone or bike by hand. Each one keeps its bill, warranty, repairs and total cost together.</Empty></Page>;
 
   const name = (id: string) => db.products.find((p) => p.id === id)?.name ?? "";
   const best = (id: string): WarrantyStatus | null => {
@@ -34,6 +46,7 @@ export default function Products() {
 
   return (
     <Page title="Products" actions={add}>
+      {offer}
       <Tabs label="View" value={view} onChange={setView} options={VIEWS} />
       <div className="mt-6">
         {view === "all" && <>

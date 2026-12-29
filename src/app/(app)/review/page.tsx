@@ -10,6 +10,7 @@ import { findOriginal } from "@/lib/duplicates";
 import { isOldReading } from "@/lib/read";
 import { CURRENCIES } from "@/lib/money";
 import { readAgain } from "@/lib/intake";
+import { recordedPayments } from "@/lib/payments";
 import { commit, deleteDocOps, settingsOf, useDB } from "@/lib/store";
 import type { Transaction } from "@/lib/types";
 import { LANGUAGES } from "@/lib/words";
@@ -47,6 +48,7 @@ export default function Review() {
   const waiting = db.docs.filter((d) => d.status === "review").length - 1;
   const unpaid = !!x?.dueDate && !x.payMethod;
   const old = db.transactions.find((t) => t.id === doc.replaces);
+  const kept = old && recordedPayments(old); // reading a bill again never forgets what was paid
   const initial: Transaction = {
     ...blankTransaction(x?.currency && CURRENCIES.includes(x.currency) ? x.currency : currency),
     ...(x && {
@@ -54,6 +56,7 @@ export default function Review() {
       refundOf: x.refund ? findOriginal(db, x.refundFor ?? "", x.merchant) || (old?.refundOf ?? "") : "", merchant: x.merchant, date: x.date, gstin: x.gstin, invoiceNo: x.invoiceNo, dueDate: x.dueDate, period: x.period, categoryId: x.categoryId,
       subtotal: x.subtotal, discount: x.discount, tax: x.tax, roundOff: x.roundOff, total: x.total, payMethod: x.payMethod,
       type: x.refund ? "refund" as const : x.items.some((i) => i.kind === "product" || i.kind === "consumable") ? "purchase" as const : "expense" as const,
+      ...(!x.refund && { payments: kept ?? x.payments ?? (x.paid ? [{ amount: x.paid, method: x.payMethod, date: x.date }] : undefined) }),
       payStatus: x.paid ? "partial" as const : unpaid ? "unpaid" as const : "paid" as const, amountPaid: x.paid ?? 0,
     }),
   };

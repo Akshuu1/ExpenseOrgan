@@ -204,7 +204,7 @@ export function deleteBillAndMadeOps(s: State, id: string): Op[] {
   const gone = new Set(made.products.map((p) => p.id));
   return [
     ...deleteTransactionOps(s, id).filter((o) => !(o.table === "products" && "put" in o && gone.has(o.put.id))),
-    ...made.products.flatMap((p) => deleteProductOps(s, p.id)),
+    ...made.products.flatMap((p) => deleteProductOps(s, p.id)).filter((o) => o.table !== "items"), // those rows are gone already
     ...made.recurring.map((r) => ({ table: "recurring" as const, del: r.id })),
   ];
 }
@@ -221,5 +221,7 @@ export function deleteProductOps(s: State, id: string): Op[] {
     ...s.repairs.filter((r) => r.productId === id).map((r) => ({ table: "repairs" as const, del: r.id })),
     ...s.maintenance.filter((m) => m.productId === id).map((m) => ({ table: "maintenance" as const, del: m.id })),
     ...unlinkOps(s, "product", [id]),
+    // Its row stays on the bill, but must not be offered for Products again.
+    ...s.items.filter((i) => i.id === s.products.find((p) => p.id === id)?.itemId).map((i) => ({ table: "items" as const, put: { ...i, notOwned: true } })),
   ];
 }

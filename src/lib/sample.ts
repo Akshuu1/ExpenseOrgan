@@ -14,7 +14,7 @@ export function sampleData(now = today()): Op[] {
     const total = Math.round(rupees * 100);
     ops.push({ table: "transactions", put: { ...blankTransaction("INR"), id, date, title, merchant, categoryId, total, amountPaid: total, payMethod: "UPI", createdAt: `${date}T10:00:00.000Z`, ...extra } });
     items.forEach(([description, kind, cat, qty, price], i) =>
-      ops.push({ table: "items", put: { id: `${id}-i${i}`, transactionId: id, line: i + 1, description, kind, categoryId: cat, qty, unit: "", unitPrice: price * 100, discount: 0, tax: 0, total: qty * price * 100 } }));
+      ops.push({ table: "items", put: { id: `${id}-i${i}`, transactionId: id, line: i + 1, description, kind, categoryId: cat, qty, unit: "", unitPrice: price * 100, discount: 0, tax: 0, total: qty * price * 100, notOwned: true } }));
     return id;
   };
 

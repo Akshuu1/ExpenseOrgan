@@ -1,5 +1,5 @@
 // Keeps the app usable offline, and receives bills shared from other apps.
-const CACHE = "ownly-v1";
+const CACHE = "ownly-v2";
 const INBOX = "ownly-inbox";
 const BASE = new URL(self.registration.scope).pathname; // "/" or "/repo-name/"
 

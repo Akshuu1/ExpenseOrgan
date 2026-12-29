@@ -10,7 +10,7 @@ const FAQ = [
   ["Do I need an account?", "No. Open the app and start. Your records are saved in the browser you are using."],
   ["Where do my bills go?", "Nowhere. A bill is read on your own phone or computer, and the original stays there. There is no server that receives it."],
   ["What if it reads something wrong?", "You see the original next to what was read, and you confirm before it is saved. If the rows do not add up to the total, it tells you."],
-  ["Does it work on handwritten bills?", "Not well. Attach the photo and type in the amount. Printed bills and PDFs work best."],
+  ["Does it work on handwritten bills?", "Partly. If the numbers are clear and add up, they are filled in, and you type the names. Printed bills and PDFs work best."],
   ["Can I use it on two devices?", "Not in sync yet. You can move everything across with a backup file."],
   ["Can my family share it?", "Not yet. Shared households need accounts, and they are the next big step."],
 ];
@@ -72,7 +72,7 @@ export default function Landing() {
           <div>
             <h2 className="text-4xl sm:text-6xl">A fridge gets a history. A sandwich does not.</h2>
             <p className="mt-6 max-w-[52ch] text-lg">Most bills are just spending: dinner, fuel, electricity. They are saved, sorted and counted, and that is all.</p>
-            <p className="mt-4 max-w-[52ch] text-lg">For the few things worth looking after, tick “Track as a product I own”. Each one gets its own page with the bill, warranty, repairs and what it has cost you so far.</p>
+            <p className="mt-4 max-w-[52ch] text-lg">Products on a bill go to your Products by themselves; untick any you do not want. Each one gets its own page with the bill, warranty, repairs and what it has cost you so far.</p>
           </div>
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] items-center gap-4 sm:gap-8">
             <ProductArt categoryId="refrigerators" className="w-[175%] max-w-none -translate-x-[21%]" />

@@ -74,6 +74,35 @@ export function putBack(text: string, d: Doubt, name: string): string {
 
 type Page = { canvas: HTMLCanvasElement; lines: Line[]; text: string };
 
+/** Read every cut-out with the Indian models until each has a sure answer. Gives back the script seen most. */
+async function readCuts(jobs: { cut: HTMLCanvasElement; readings: Reading[] }[], start: (model: string) => Promise<Worker>, only = ""): Promise<string> {
+  const queue = only ? [only] : [...INDIAN].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+  const settled = () => jobs.every((j) => j.readings.some((r) => r.confidence >= 90 && pickReading([r])));
+  // Two at a time: eight models together are too much for a small phone.
+  await Promise.all([0, 1].map(async () => {
+    for (let id = queue.shift(); id && !settled(); id = queue.shift()) {
+      let worker: Worker | undefined;
+      try {
+        worker = await start(LANGUAGES[id].model);
+        for (const j of jobs) {
+          const { data } = await worker.recognize(j.cut);
+          j.readings.push({ language: id, text: data.text, confidence: data.confidence });
+        }
+      } catch {
+        // This model is not on the device yet and there is no internet. The others may still do.
+      } finally {
+        await worker?.terminate();
+      }
+    }
+  }));
+  // One bill rarely mixes many scripts, so the script seen most often helps with a doubtful name.
+  const seen = jobs.flatMap((j) => {
+    const text = pickReading(j.readings);
+    return INDIAN.filter((id) => text.match(SCRIPT[id]));
+  });
+  return !seen.length ? "" : INDIAN.reduce((a, b) => (seen.filter((x) => x === b).length > seen.filter((x) => x === a).length ? b : a));
+}
+
 /**
  * Read the unsure names again. Gives back the text with those names in their own script,
  * and the words that could not be read either way.
@@ -98,36 +127,12 @@ export async function readNames(pages: Page[], straighten: (c: HTMLCanvasElement
   }
   if (!jobs.length) return null;
   onStart();
-  const queue = [...INDIAN].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
-  const settled = () => jobs.every((j) => j.readings.some((r) => r.confidence >= 90 && pickReading([r])));
-  // Two at a time: eight models together are too much for a small phone.
-  await Promise.all([0, 1].map(async () => {
-    for (let id = queue.shift(); id && !settled(); id = queue.shift()) {
-      let worker: Worker | undefined;
-      try {
-        worker = await start(LANGUAGES[id].model);
-        for (const j of jobs) {
-          const { data } = await worker.recognize(j.cut);
-          j.readings.push({ language: id, text: data.text, confidence: data.confidence });
-        }
-      } catch {
-        // This model is not on the device yet and there is no internet. The others may still do.
-      } finally {
-        await worker?.terminate();
-      }
-    }
-  }));
-  // One bill rarely mixes many scripts, so the script seen most often helps with a doubtful name.
-  const seen = jobs.flatMap((j) => {
-    const text = pickReading(j.readings);
-    return INDIAN.filter((id) => text.match(SCRIPT[id]));
-  });
-  const usual = INDIAN.reduce((a, b) => (seen.filter((x) => x === b).length > seen.filter((x) => x === a).length ? b : a));
+  const usual = await readCuts(jobs, start);
   const texts = pages.map((p) => p.text);
   const unclear: string[] = [];
   let found = 0;
   for (const j of jobs) {
-    const name = pickReading(j.readings, seen.length ? usual : "");
+    const name = pickReading(j.readings, usual);
     if (name && NATIVE.test(name)) {
       texts[j.page] = putBack(texts[j.page], j.doubt, name);
       found++;
@@ -136,3 +141,13 @@ export async function readNames(pages: Page[], straighten: (c: HTMLCanvasElement
   return { text: texts.join("\n"), found, unclear };
 }
 const ORDER = ["hi", "ta", "te", "kn", "ml", "bn", "gu", "pa"];
+
+/** The same for the pieces PaddleOCR could not read: it knows no Indian script, and its low score says so. */
+export async function readUnsure(cuts: HTMLCanvasElement[], start: (model: string) => Promise<Worker>, only = ""): Promise<string[]> {
+  const jobs = cuts.map((cut) => ({ cut, readings: [] as Reading[] }));
+  let usual = await readCuts(jobs, start, only);
+  // Print this clear, yet some words still unread: they may be in another script. Handwriting stops here.
+  const rest = jobs.filter((j) => !pickReading(j.readings));
+  if (only && usual && rest.length) usual = (await readCuts(rest, start), only);
+  return jobs.map((j) => pickReading(j.readings, usual));
+}

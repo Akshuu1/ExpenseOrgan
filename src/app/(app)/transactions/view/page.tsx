@@ -1,9 +1,10 @@
 "use client";
-import { Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { Banknote, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { DocView } from "@/components/doc-view";
+import { PayDialog, PaymentList } from "@/components/payments";
 import { KINDS, TYPES } from "@/components/record-form";
 import { Button, Dialog, Empty, LinkButton, Notice, Page, say, Section, Tag, useBusy } from "@/components/ui";
 import { categoryName, groupOf } from "@/lib/categories";
@@ -19,6 +20,7 @@ export default function ViewTransaction() {
   const router = useRouter();
   const [busy, run] = useBusy();
   const [asking, setAsking] = useState(false);
+  const [paying, setPaying] = useState(false);
   const [reading, setReading] = useState("");
   const q = useSearchParams();
   const id = q.get("id");
@@ -63,10 +65,11 @@ export default function ViewTransaction() {
 
   return (
     <Page title={t.title} actions={<>
-      {left > 0 && <Button look="main" disabled={busy} onClick={() => run(async () => say("Marked as paid", await commit([{ table: "transactions", put: { ...t, payStatus: "paid", amountPaid: t.total } }])))}>Mark {m(left)} as paid</Button>}
+      {left > 0 && <Button look="main" onClick={() => setPaying(true)}><Banknote size={18} aria-hidden />Record payment</Button>}
       <LinkButton href={`/transactions/edit?id=${t.id}`}><Pencil size={18} aria-hidden />Edit</LinkButton>
       <Button disabled={busy} onClick={() => (alsoMade.length ? setAsking(true) : remove(deleteTransactionOps(db, t.id)))}><Trash2 size={18} aria-hidden />Delete</Button>
     </>}>
+      {paying && left > 0 && <PayDialog t={t} onClose={() => setPaying(false)} />}
       {asking && <Dialog title="Delete what it added too?" onClose={() => setAsking(false)}>
         <p>This bill also added:</p>
         <ul className="mt-2 list-disc pl-5">{alsoMade.map((x) => <li key={x}>{x}</li>)}</ul>
@@ -92,7 +95,7 @@ export default function ViewTransaction() {
             <dl className="mt-5 space-y-1 border-t border-dashed border-current pt-4">
               {([["Discount", -t.discount], ["Tax", t.tax], ["Other charges", t.charges], ["Round off", t.roundOff]] as const).filter(([, v]) => v).map(([l, v]) => <div key={l} className="flex justify-between"><dt>{l}</dt><dd className="num">{m(v)}</dd></div>)}
               <div className="flex items-baseline justify-between pt-1"><dt className="text-lg font-bold">Total</dt><dd className="num text-3xl font-extrabold [font-stretch:112%]">{m(t.total)}</dd></div>
-              {t.payStatus === "partial" && <div className="flex justify-between"><dt>Paid so far</dt><dd className="num">{m(t.amountPaid)}</dd></div>}
+              <PaymentList t={t} />
             </dl>
           </div>
           <dl className="rows mt-6">{facts.map(([l, v]) => <div key={l} className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-3 py-2.5"><dt className="text-soft">{l}</dt><dd className="break-words">{v}</dd></div>)}</dl>

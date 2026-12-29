@@ -1,5 +1,5 @@
 "use client";
-import { Paperclip, Plus, Trash2, X } from "lucide-react";
+import { Paperclip, Plus, Split, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -8,20 +8,22 @@ import { addDays, addMonths, daysBetween, nextOccurrence, pretty, today } from "
 import { findDuplicates, findOriginal, findRepaired, isMoneyIn as comesBack, waitingRefunds } from "@/lib/duplicates";
 import { ACCEPT, attachOps } from "@/lib/intake";
 import { CURRENCY_CHOICES, money, symbolOf, toInput, toPaise } from "@/lib/money";
+import { productFrom } from "@/lib/owned";
+import { METHODS, paymentsOf, recordedPayments, sumOf, withPayments } from "@/lib/payments";
 import { commit, deleteBillAndMadeOps, deleteTransactionOps, newId, settingsOf, useDB, type Op } from "@/lib/store";
 import type { Certainty, Doc, Extraction, Item, ItemKind, Transaction, TxType } from "@/lib/types";
+import { PaymentRows, paymentsError, payRow, toPayments, type PayRow } from "./payments";
 import { Amount, Area, Button, CategoryPick, Check, cx, Field, Notice, Pick, say, Text, useBusy } from "./ui";
 
-export const METHODS = ["UPI", "Card", "Cash", "Net banking", "Wallet", "Cheque"];
 export const TYPES: [TxType, string][] = [["purchase", "Purchase"], ["expense", "Expense"], ["refund", "Refund"], ["credit", "Credit or adjustment"]];
 export const KINDS: [ItemKind, string][] = [["product", "Product"], ["consumable", "Consumable"], ["food", "Food"], ["service", "Service"], ["fee", "Fee"], ["utility", "Utility charge"], ["other", "Other"]];
 
 type Track = "no" | "one" | "each";
 type Row = { id: string; description: string; kind: ItemKind; categoryId: string; qty: string; unit: string; unitPrice: string; discount: number; tax: number; total: string; track: Track; serial: string; warranty: string; check: boolean; tracked: boolean };
 
-/** Kept things are ticked for Products from the start; several of one thing become separate records. */
+/** Every product goes to Products unless unticked. Several of one thing that lasts, like two fans, become separate records; three shirts stay one. */
 const trackFor = (kind: ItemKind, categoryId: string, qty: number, warranty = 0): Track =>
-  kind !== "product" || !(isKept(categoryId) || warranty) ? "no" : Number.isInteger(qty) && qty > 1 && qty <= 10 ? "each" : "one";
+  kind !== "product" ? "no" : (isKept(categoryId) || warranty) && Number.isInteger(qty) && qty > 1 && qty <= 10 ? "each" : "one";
 
 const rowFrom = (i: Partial<Row>): Row => ({ id: newId(), description: "", kind: "other", categoryId: "", qty: "1", unit: "", unitPrice: "", discount: 0, tax: 0, total: "", track: "no", serial: "", warranty: "", check: false, tracked: false, ...i });
 
@@ -43,13 +45,16 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
   const router = useRouter();
   const [busy, run] = useBusy();
   const [id] = useState(() => initial.id || newId());
-  const [t, setT] = useState(initial);
-  const [amt, setAmt] = useState(() => ({ total: toInput(initial.total), discount: toInput(initial.discount), tax: toInput(initial.tax), charges: toInput(initial.charges), roundOff: toInput(initial.roundOff), paid: toInput(initial.amountPaid) }));
+  const [t, setT] = useState(() => (initial.payments ? { ...initial, payMethod: "" } : initial));
+  // Several payments, or null for the simple case: one method, paid or not.
+  const [pays, setPays] = useState<PayRow[] | null>(() => (initial.payments?.length || initial.payStatus === "partial" ? paymentsOf(initial).map(payRow) : null));
+  const [amt, setAmt] = useState(() => ({ total: toInput(initial.total), discount: toInput(initial.discount), tax: toInput(initial.tax), charges: toInput(initial.charges), roundOff: toInput(initial.roundOff) }));
   const [rows, setRows] = useState<Row[]>(() => items.map((i) => rowFrom({
     id: i.id, description: i.description, kind: i.kind, categoryId: i.categoryId, qty: String(i.qty), unit: i.unit, unitPrice: toInput(i.unitPrice), discount: i.discount, tax: i.tax, total: toInput(i.total),
     tracked: db.products.some((p) => p.itemId === i.id),
   })).concat((extraction?.items ?? []).map((i) => rowFrom({
-    description: i.description, kind: i.kind, categoryId: i.categoryId, qty: String(i.qty), unit: i.unit, unitPrice: toInput(i.unitPrice), total: toInput(i.total), serial: i.serial, warranty: i.warrantyMonths ? String(i.warrantyMonths) : "", check: i.check, track: trackFor(i.kind, i.categoryId, i.qty, i.warrantyMonths),
+    description: i.description, kind: i.kind, categoryId: i.categoryId, qty: String(i.qty), unit: i.unit, unitPrice: toInput(i.unitPrice), tax: i.tax ?? 0, total: toInput(i.total), serial: i.serial, warranty: i.warrantyMonths ? String(i.warrantyMonths) : "", check: i.check, // Parts on a repair bill belong to the thing repaired.
+    track: /repair|servic/.test(extraction!.categoryId) && !isKept(i.categoryId) ? "no" : trackFor(i.kind, i.categoryId, i.qty, i.warrantyMonths),
   }))));
   const [files, setFiles] = useState<File[]>([]);
   const { hash, replaces } = db.docs.find((d) => d.id === docId) ?? {};
@@ -73,11 +78,14 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
     if (r.id !== rid) return r;
     const n = { ...r, ...p };
     if ("qty" in p || "unitPrice" in p) {
-      const sum = Math.round(Number(n.qty) * paise(n.unitPrice));
+      const net = Math.round(Number(n.qty) * paise(n.unitPrice));
+      const was = paise(r.total) - r.tax; // tax printed inside the row grows and shrinks with it
+      if (r.tax && was > 0 && !Number.isNaN(net)) n.tax = Math.round((net * r.tax) / was);
+      const sum = net + n.tax;
       if (!Number.isNaN(sum) && n.unitPrice) n.total = toInput(sum);
       n.check = false;
     }
-    if ("total" in p) n.check = false;
+    if ("total" in p) [n.check, n.tax] = [false, 0];
     return n;
   }));
 
@@ -95,7 +103,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
     title: t.title.trim() ? "" : "Give it a name, like “Groceries”.",
     total: Number.isNaN(effective) || effective <= 0 ? "Enter an amount above zero." : "",
     date: t.date ? "" : "Pick a date.",
-    paid: t.payStatus === "partial" && !(paise(amt.paid) > 0 && paise(amt.paid) < effective) ? "Enter less than the total." : "",
+    payments: pays && !comesBack(t.type) ? paymentsError(pays, zero(effective), t.currency) : "",
     extras: [amt.discount, amt.tax, amt.charges, amt.roundOff].some((x) => Number.isNaN(paise(x))) ? "Use numbers only." : "",
     rows: rows.some((r) => !r.description.trim() || Number.isNaN(paise(r.total)) || !(Number(r.qty) > 0)) ? "Each item needs a name, a quantity and an amount." : "",
   };
@@ -143,11 +151,14 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
       setWarnedStale(true);
       return say("This record was changed in another tab after you opened it. Save again to replace that change, or cancel to keep it.");
     }
-    const amountPaid = isMoneyIn || t.payStatus === "paid" ? effective : t.payStatus === "unpaid" ? 0 : paise(amt.paid);
-    const tx: Transaction = {
-      ...t, recurringId: isMoneyIn ? "" : linked, id, title: t.title.trim(), merchant: t.merchant.trim(), categoryId: t.categoryId || "other/miscellaneous", total: effective, amountPaid, payStatus: isMoneyIn ? "paid" : t.payStatus,
+    const single = { payments: undefined, amountPaid: isMoneyIn || t.payStatus === "paid" ? effective : 0 };
+    let tx: Transaction = {
+      ...t, ...single, recurringId: isMoneyIn ? "" : linked, id, title: t.title.trim(), merchant: t.merchant.trim(), categoryId: t.categoryId || "other/miscellaneous", total: effective, payStatus: isMoneyIn ? "paid" : t.payStatus,
       discount: disc, tax, charges, roundOff: round, subtotal: rows.length ? rowSum : t.subtotal, refundOf: isMoneyIn ? t.refundOf : "",
     };
+    if (pays && !isMoneyIn) tx = withPayments(tx, toPayments(pays));
+    // A corrected invoice does not undo what was already paid on the first one.
+    else if (corrected && asCorrection && !isMoneyIn && recordedPayments(corrected)) tx = withPayments(tx, recordedPayments(corrected)!);
     const ops: Op[] = [{ table: "transactions", put: tx }];
     // A new reading or a corrected invoice takes the place of the old record. Everything tied to that one moves over.
     const old = db.transactions.find((x) => x.id === oldId);
@@ -167,13 +178,18 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
     rows.forEach((r, n) => {
       const qty = Number(r.qty);
       const item: Item = { id: r.id, transactionId: id, line: n + 1, description: r.description.trim(), kind: r.kind, categoryId: r.categoryId || tx.categoryId, qty, unit: r.unit, unitPrice: r.unitPrice ? paise(r.unitPrice) : Math.round(paise(r.total) / qty), discount: r.discount, tax: r.tax, total: paise(r.total) };
-      ops.push({ table: "items", put: item });
+      const before = items.find((i) => i.id === r.id);
+      const leftOut = keepProducts || (r.track === "no" && (before ? !!before.notOwned : r.kind === "product" && !r.tracked));
+      ops.push({ table: "items", put: leftOut ? { ...item, notOwned: true } : item });
       if (r.track === "no" || r.tracked || isMoneyIn || keepProducts) return; // something sent back is not something new to own
       const count = r.track === "each" ? Math.round(qty) : 1;
       const serials = r.serial.split(",").map((x) => x.trim());
       for (let k = 0; k < count; k++) {
         const pid = newId();
-        ops.push({ table: "products", put: { id: pid, name: count > 1 ? `${item.description} (${k + 1})` : item.description, brand: "", model: "", serial: r.track === "each" ? serials[k] ?? "" : r.serial.trim(), categoryId: item.categoryId, purchaseDate: tx.date, currency: tx.currency, price: r.track === "each" ? Math.round(item.total / qty) : item.total, seller: tx.merchant, transactionId: id, itemId: item.id, status: "owned", notes: "", createdAt: new Date().toISOString() } });
+        ops.push({ table: "products", put: productFrom(item, tx, pid, {
+          serial: r.track === "each" ? serials[k] ?? "" : r.serial.trim(),
+          ...(count > 1 && { name: `${item.description} (${k + 1})`, price: Math.round(item.total / qty) }),
+        }) });
         const months = Number(r.warranty);
         if (months > 0) ops.push({ table: "warranties", put: { id: newId(), productId: pid, provider: tx.merchant, type: "manufacturer", start: tx.date, end: addDays(addMonths(tx.date, months), -1), coverage: "", exclusions: "", verified: false, remindDays: [30, 7, 0] } });
       }
@@ -233,7 +249,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
       {corrected && (
         <Notice>
           <p>This looks like a corrected version of <b>{corrected.title}</b>, {money(corrected.total, corrected.currency)} on {pretty(corrected.date)}.</p>
-          <Check label="Replace that record, so it is counted once. Both files are kept." checked={asCorrection} onChange={setAsCorrection} />
+          <Check label="Replace that record, so it is counted once. Both files and any payments you recorded are kept." checked={asCorrection} onChange={setAsCorrection} />
         </Notice>
       )}
       {keepProducts && <Notice>{oldProducts.length === 1 ? "The product" : `The ${oldProducts.length} products`} from the old record, with repairs and warranties, will be kept as they are.</Notice>}
@@ -253,10 +269,11 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
         <Text label="Date" type="date" value={t.date} onChange={(date) => up({ date })} error={show(errors.date)} hint={t.date > addDays(today(), 1) ? "This date is in the future. Please check it." : extraction?.engine === "ocr" && c?.date === "guess" ? "Read from a photo. Please compare it with the bill." : sure(c?.date)} />
         <CategoryPick value={t.categoryId} onChange={(categoryId) => up({ categoryId })} />
         <Field label="Merchant or provider" hint={sure(c?.merchant)}>{(a) => <><input className="control" list="merchants" value={t.merchant} onChange={(e) => up({ merchant: e.target.value })} {...a} /><datalist id="merchants">{merchants.map((m) => <option key={m} value={m} />)}</datalist></>}</Field>
-        <Pick label="Payment method" value={t.payMethod} onChange={(payMethod) => up({ payMethod })} options={[["", "Not recorded"], ...[...new Set([...METHODS, t.payMethod].filter(Boolean))].map((m) => [m, m] as const)]} />
-        {!isMoneyIn && <Pick label="Payment status" value={t.payStatus} onChange={(v) => up({ payStatus: v as Transaction["payStatus"] })} options={[["paid", "Paid"], ["unpaid", "Not paid yet"], ["partial", "Partly paid"]]} />}
-        {!isMoneyIn && t.payStatus === "partial" && <Amount currency={t.currency} label="Paid so far" value={amt.paid} onChange={(paid) => setAmt({ ...amt, paid })} error={show(errors.paid)} />}
-        {!isMoneyIn && t.payStatus !== "paid" && <Text label="Due date" type="date" value={t.dueDate} onChange={(dueDate) => up({ dueDate })} hint="We remind you 3 days before." />}
+        {(!pays || isMoneyIn) && <Pick label="Payment method" value={t.payMethod} onChange={(payMethod) => up({ payMethod })} options={[["", "Not recorded"], ...[...new Set([...METHODS, t.payMethod].filter(Boolean))].map((m) => [m, m] as const)]} />}
+        {!isMoneyIn && !pays && <Pick label="Payment status" value={t.payStatus} onChange={(v) => (v === "partial" ? setPays([payRow({ method: t.payMethod, date: t.date })]) : up({ payStatus: v as Transaction["payStatus"] }))} options={[["paid", "Paid"], ["unpaid", "Not paid yet"], ["partial", "Partly paid"]]} />}
+        {!isMoneyIn && !pays && t.payStatus === "paid" && <div className="sm:col-span-2"><Button look="text" onClick={() => setPays([payRow({ method: t.payMethod, date: t.date }), payRow({ date: t.date })])}><Split size={18} aria-hidden />Split into several payments</Button></div>}
+        {!isMoneyIn && pays && <PaymentRows rows={pays} onChange={setPays} onSingle={() => { setPays(null); up({ payStatus: "paid", payMethod: pays[0]?.method ?? "" }); }} total={zero(effective)} currency={t.currency} error={show(errors.payments)} newDate={isNew ? t.date : today()} />}
+        {!isMoneyIn && (pays ? sumOf(toPayments(pays)) < zero(effective) : t.payStatus !== "paid") && <Text label="Due date" type="date" value={t.dueDate} onChange={(dueDate) => up({ dueDate })} hint="We remind you 3 days before." />}
       </div>
 
       {tooMuchBack && original && (
@@ -298,14 +315,15 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
                   <Text wrap="col-span-2" label="Qty" inputMode="decimal" className="num" value={r.qty} onChange={(qty) => setRow(r.id, { qty })} />
                   <Amount currency={t.currency} wrap="col-span-2" label="Each" value={r.unitPrice} onChange={(unitPrice) => setRow(r.id, { unitPrice })} />
                   <Amount currency={t.currency} wrap="col-span-2" label="Total" value={r.total} onChange={(x) => setRow(r.id, { total: x })} />
-                  <Pick wrap="col-span-3" label="Type" value={r.kind} onChange={(k) => setRow(r.id, { kind: k as ItemKind, ...(k !== "product" && { track: "no" }) })} options={KINDS} />
+                  <Pick wrap="col-span-3" label="Type" value={r.kind} onChange={(k) => setRow(r.id, { kind: k as ItemKind, track: trackFor(k as ItemKind, r.categoryId, Number(r.qty)) })} options={KINDS} />
                   <CategoryPick wrap="col-span-3" value={r.categoryId} onChange={(categoryId) => setRow(r.id, { categoryId })} any="Same as bill" />
                 </div>
+                {r.tax > 0 && <p className="mt-2 text-soft">The total includes {money_(r.tax)} tax.</p>}
                 {r.check && <p className="mt-2 font-semibold">Quantity × price does not equal this total. Please check it.</p>}
-                {r.tracked && <p className="mt-2 text-soft">Tracked in Products.</p>}
+                {r.tracked && <p className="mt-2 text-soft">In Products.</p>}
                 {r.kind === "product" && !r.tracked && !isMoneyIn && (
                   <div className="mt-2">
-                    <Check label={count > 1 ? "Track these as products I own" : "Track as a product I own"} checked={r.track !== "no"} onChange={(on) => setRow(r.id, { track: on ? "one" : "no" })} />
+                    <Check label={count > 1 ? "Add these to Products" : "Add to Products"} checked={r.track !== "no"} onChange={(on) => setRow(r.id, { track: on ? "one" : "no" })} />
                     {r.track !== "no" && (
                       <div className="mt-1 grid gap-3 sm:grid-cols-3">
                         {count > 1 && Number.isInteger(count) && count <= 50 && <Pick label="How" value={r.track} onChange={(v) => setRow(r.id, { track: v as Track })} options={[["one", "One record for all"], ["each", `${count} separate records`]]} />}

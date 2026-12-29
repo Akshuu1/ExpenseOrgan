@@ -1,12 +1,13 @@
 "use client";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { METHODS, TYPES } from "@/components/record-form";
+import { TYPES } from "@/components/record-form";
 import { ExportButtons } from "@/components/export-buttons";
 import { BillRow } from "@/components/lists";
 import { Amount, Button, CategoryPick, Empty, LinkButton, Page, Pick, Text } from "@/components/ui";
 import { groupOf } from "@/lib/categories";
 import { money, toPaise } from "@/lib/money";
+import { METHODS, paymentsOf } from "@/lib/payments";
 import { inRange, spent } from "@/lib/reports";
 import { chipFor, parseQuery, runQuery } from "@/lib/search";
 import { allCategories, settingsOf, useDB } from "@/lib/store";
@@ -30,7 +31,7 @@ export default function Transactions() {
     const pre = db.transactions.filter((t) =>
       (!f.type || (f.type === "recurring" ? !!t.recurringId : t.type === f.type)) &&
       (!f.category || inCat(t.categoryId) || db.items.some((i) => i.transactionId === t.id && inCat(i.categoryId))) &&
-      (!f.method || t.payMethod === f.method) && (!f.status || t.payStatus === f.status) && (!f.from || t.date >= f.from) && (!f.to || t.date <= f.to) &&
+      (!f.method || paymentsOf(t).some((p) => p.method === f.method) || t.payMethod === f.method) && (!f.status || t.payStatus === f.status) && (!f.from || t.date >= f.from) && (!f.to || t.date <= f.to) &&
       (!f.merchant || t.merchant === f.merchant) && !(t.total < min) && !(t.total > max));
     return runQuery(db, q, pre);
   }, [db, f, q]);
@@ -42,7 +43,7 @@ export default function Transactions() {
 
   if (!db.transactions.length) return <Page title="Bills"><Empty title="No records yet" action={<><LinkButton look="main" href="/add">Add a record</LinkButton><LinkButton href="/import">Import a spreadsheet</LinkButton></>}>Upload a bill, or type in an expense. Everything you save can be searched from here, down to the single item.</Empty></Page>;
 
-  const methods = [...new Set([...METHODS, ...db.transactions.map((t) => t.payMethod)].filter(Boolean))];
+  const methods = [...new Set([...METHODS, ...db.transactions.flatMap((t) => (t.payments ? t.payments.map((p) => p.method) : [t.payMethod]))].filter(Boolean))];
   const merchants = [...new Set(db.transactions.map((t) => t.merchant).filter(Boolean))].sort();
   return (
     <Page title="Bills" actions={<LinkButton href="/recurring">Recurring bills</LinkButton>}>

@@ -36,11 +36,12 @@ export function findCurrency(text: string, language = ""): { code: string; guess
     if (place) return sure(place[0]);
     if (dollars > 1) return { code: "USD", guess: language !== "" && language !== "en" };
   }
-  if (/[¥￥]/.test(text)) return language[0] === "z" ? sure("CNY") : { code: "JPY", guess: language !== "ja" };
+  const usual = LANGUAGES[language]?.currency ?? "";
+  if (usual === "INR") return sure("INR"); // a "¥" on a Hindi bill is a misread ₹
+  if (/[¥￥]/.test(text) && (/[\u3040-\u30ff\u3400-\u9fff]|\b(japan|tokyo|osaka|kyoto|china|beijing|shanghai)\b/i.test(text) || (language && language !== "en"))) return language[0] === "z" ? sure("CNY") : { code: "JPY", guess: language !== "ja" };
   if (language[0] === "z" && /元/.test(text)) return sure(/統一|臺|台灣|統編/.test(text) ? "TWD" : "CNY");
   if (/\d\s?kr\b|\bkr\.?\s?\d/i.test(text)) return sure(language === "sv" ? "SEK" : /\bmva\b|norge|oslo/i.test(flat) ? "NOK" : "DKK");
   if ((text.match(/\bR\s?\d[\d\s]*\.\d{2}\b/g)?.length ?? 0) > 1) return sure("ZAR");
-  const usual = LANGUAGES[language]?.currency ?? "";
   return { code: usual, guess: usual !== "" };
 }
 

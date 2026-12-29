@@ -1,7 +1,8 @@
 "use client";
 import type { Worker, WorkerOptions } from "tesseract.js";
 import { BASE } from "./brand";
-import { INDIAN, readNames } from "./names";
+import { INDIAN, readNames, readUnsure } from "./names";
+import { cutOut, type Piece, readPieces, rowsOf } from "./paddle";
 import { parseBill, trust } from "./parse";
 import type { Extraction } from "./types";
 import { billWords, LANGUAGES, looksEnglish } from "./words";
@@ -12,7 +13,7 @@ export const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp,image/hei
 export const MAX_MB = 15;
 
 /** Raise this whenever reading gets better, so bills read by an older version are offered a new reading. */
-const READER = 6;
+const READER = 7;
 export const isOldReading = (x: Extraction | null) => !!x && (x.reader ?? 1) < READER;
 
 /** Check the first bytes, not the file name: a renamed file does not get through. */
@@ -105,7 +106,7 @@ function greys(c: HTMLCanvasElement) {
  * Cut the bill out of the photo. A hand, a table or a sofa behind it is otherwise "read" as letters.
  * Finds the grey level that best splits light from dark, then the widest band that is mostly light.
  */
-function cutPaper(c: HTMLCanvasElement): HTMLCanvasElement {
+function findPaper(c: HTMLCanvasElement): Box {
   const { width: w, height: h } = c;
   const { v } = greys(c);
   const hist = new Uint32Array(256);
@@ -141,12 +142,49 @@ function cutPaper(c: HTMLCanvasElement): HTMLCanvasElement {
   const [x0, x1] = band(cols, Math.min(h * 0.5, cols.reduce((a, b) => Math.max(a, b), 0) * 0.6));
   for (let y = 0; y < h; y++) for (let x = x0; x < x1; x++) if (v[y * w + x] > split) rows[y]++;
   const [y0, y1] = band(rows, (x1 - x0) * 0.35);
-  if (x1 - x0 < w * 0.2 || y1 - y0 < h * 0.2) return c; // no clear sheet of paper: keep everything
-  const out = document.createElement("canvas");
-  out.width = x1 - x0;
-  out.height = y1 - y0;
-  out.getContext("2d", { willReadFrequently: true })!.drawImage(c, -x0, -y0);
-  return out;
+  if (x1 - x0 < w * 0.2 || y1 - y0 < h * 0.2) return { x: 0, y: 0, w, h }; // no clear sheet of paper: keep everything
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+type Box = { x: number; y: number; w: number; h: number };
+
+/**
+ * The printed lines of a table touch the letters, and the reader takes them for "|", "1" or "l". Finds the long
+ * thin ones, and rubs them out when asked. Thick bars stay, since they can hold white words.
+ * Returns how many lines run down the page: three or more means a table.
+ */
+function tableLines(c: HTMLCanvasElement, erase: boolean): number {
+  const { width: w, height: h } = c;
+  const { v, put } = greys(c);
+  const DARK = 170;
+  const thin = Math.max(4, Math.round(w / 200));
+  const kill = new Uint8Array(w * h);
+  /** Walk along one direction, and mark runs of dark dots that are long this way and thin the other way. */
+  const walk = (outer: number, inner: number, step: number, across: number, long: number, found: (i: number) => void) => {
+    for (let i = 0; i < outer; i++) for (let j = 0, start = -1; j <= inner; j++) {
+      if (j < inner && v[i * across + j * step] < DARK) { if (start < 0) start = j; continue; }
+      if (start >= 0 && j - start > long) {
+        const thick = [0.2, 0.5, 0.8].map((f) => {
+          const at = Math.round(start + (j - start) * f) * step;
+          let n = 1;
+          for (let k = i + 1; k < outer && n <= thin && v[k * across + at] < DARK; k++) n++;
+          for (let k = i - 1; k >= 0 && n <= thin && v[k * across + at] < DARK; k--) n++;
+          return n;
+        }).sort((a, b) => a - b)[1];
+        if (thick <= thin) {
+          found(i);
+          for (let k = start; k < j; k++) kill[i * across + k * step] = 1;
+        }
+      }
+      start = -1;
+    }
+  };
+  const down = new Set<number>();
+  walk(w, h, w, 1, w * 0.045, (x) => down.add(Math.round(x / (w / 60))));
+  if (!erase) return down.size;
+  walk(h, w, 1, w, w * 0.09, () => {});
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) if (kill[y * w + x]) for (const d of [0, 1, -1, w, -w]) v[y * w + x + d] = 255;
+  put();
+  return down.size;
 }
 
 /** Compare each dot with the paper around it, so shadows and faded print stop mattering. */
@@ -176,16 +214,29 @@ async function prepare(source: Blob | HTMLCanvasElement, look: Look): Promise<HT
   // createImageBitmap applies the phone's rotation flag for us.
   const img = source instanceof Blob ? await createImageBitmap(source, { imageOrientation: "from-image" }) : source;
   const scale = Math.min(3, Math.max(1500 / img.width, 1), 3200 / Math.max(img.width, img.height));
-  const c = document.createElement("canvas");
-  c.width = Math.round(img.width * scale);
-  c.height = Math.round(img.height * scale);
-  const g = c.getContext("2d", { willReadFrequently: true })!;
-  g.fillStyle = "#fff";
-  g.fillRect(0, 0, c.width, c.height);
-  g.drawImage(img, 0, 0, c.width, c.height);
-  const out = look === "paper" ? cutPaper(c) : c;
+  const draw = (by: number, box: Box) => {
+    const c = document.createElement("canvas");
+    c.width = Math.round(box.w * by);
+    c.height = Math.round(box.h * by);
+    const g = c.getContext("2d", { willReadFrequently: true })!;
+    g.imageSmoothingQuality = "high";
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, -box.x * by, -box.y * by, img.width * by, img.height * by);
+    return c;
+  };
+  const all = { x: 0, y: 0, w: img.width, h: img.height };
+  const whole = draw(scale, all);
+  const cut = look === "paper" ? findPaper(whole) : { x: 0, y: 0, w: whole.width, h: whole.height };
+  const paper = { x: cut.x / scale, y: cut.y / scale, w: cut.w / scale, h: cut.h / scale };
+  const out = cut.w === whole.width && cut.h === whole.height ? whole : draw(scale, paper);
   flatten(out);
-  return out;
+  if (tableLines(out, false) < 3) return out;
+  // An invoice with a ruled table is a full page of small print, so its points and commas need more dots.
+  const fine = draw(Math.min(4, Math.max(scale, 2200 / paper.w), 3200 / Math.max(paper.w, paper.h)), paper);
+  flatten(fine);
+  tableLines(fine, true);
+  return fine;
 }
 
 /** Turn a picture by a quarter, half or three quarters. */
@@ -373,6 +424,84 @@ async function ocr(pages: (Blob | HTMLCanvasElement)[], progress: Progress, chos
   }
 }
 
+const SURE = 0.88; // real words score above this, letters the network does not know score below
+const NOISE = 0.5;
+/** Languages PaddleOCR was not trained on, apart from the Indian ones, which `readUnsure` fills in. */
+const TESSERACT_ONLY = new Set(["ko", "ar", "he", "th", "ru", "el"]);
+
+/** The first choice: PaddleOCR finds and reads the text, and the Indian models read the words it does not know. */
+async function paddle(pages: (Blob | HTMLCanvasElement)[], progress: Progress, chosen: string): Promise<{ x: Extraction; sure: number }> {
+  const texts: string[] = [];
+  const doubtful: string[] = [];
+  let weight = 0, sureness = 0, unread = false;
+  for (const [at, page] of pages.entries()) {
+    const img = page instanceof Blob ? await createImageBitmap(page, { imageOrientation: "from-image" }) : page;
+    const by = Math.min(1, 3000 / Math.max(img.width, img.height));
+    let canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.width * by);
+    canvas.height = Math.round(img.height * by);
+    const g = canvas.getContext("2d", { willReadFrequently: true })!;
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const read = (c: HTMLCanvasElement) => readPieces(c, (stage, f) => (stage === "load" ? progress("Getting the AI reader ready, only needed once", f) : progress("Reading the text", (at + f) / pages.length)));
+    const score = (list: Piece[]) => list.reduce((a, p) => a + p.sure * p.w, 0) / Math.max(1, list.reduce((a, p) => a + p.w, 0));
+    let { pieces, sideways } = await read(canvas);
+    if (sideways || (pieces.length > 3 && score(pieces) < 0.75)) {
+      progress("Checking which way up it is");
+      const found = (await look(canvas)).degrees;
+      for (const t of sideways ? [...new Set([found % 180 ? found : 90, 90, 270])] : found ? [found] : []) {
+        const turned = turn(canvas, t);
+        const again = await read(turned);
+        if (again.sideways || score(again.pieces) <= score(pieces)) continue;
+        [canvas, pieces, sideways] = [turned, again.pieces, false];
+        if (score(pieces) > 0.85) break;
+      }
+    }
+    weight += pieces.reduce((a, p) => a + p.w, 0);
+    sureness += pieces.reduce((a, p) => a + p.sure * p.w, 0);
+    // Specks and lone marks aside, what scored low is a word in letters this network does not know.
+    const unsure = pieces.filter((p) => p.sure < SURE && p.w > p.h * 0.8 && (!p.text || /[\p{L}\d]/u.test(p.text)) && !(p.sure > (/\d\d/.test(p.text) ? 0.6 : 0.8) && /^[\W\d]+$/.test(p.text))).sort((a, b) => b.w - a.w).slice(0, 40);
+    const enough = chosen ? INDIAN.includes(chosen) : unsure.length > 0;
+    if (enough && unsure.length) {
+      progress("Reading the words in Indian scripts");
+      const script = chosen || (await look(canvas)).language; // one script on the page: no need to try all eight
+      const names = await readUnsure(unsure.map((p) => cutOut(canvas, p, 64, 12)), async (model) => {
+        const { PSM } = await import("tesseract.js");
+        const w = await engine(model);
+        await w.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE });
+        return w;
+      }, INDIAN.includes(script) ? script : "").catch(() => []);
+      unsure.forEach((p, i) => {
+        if (names[i]) [p.text, p.sure] = [names[i], 1];
+        else if (/\p{L}{3}/u.test(p.text)) doubtful.push(p.text);
+      });
+    }
+    unread ||= pieces.some((p) => !p.text && p.w > p.h * 1.5);
+    // A smudge often looks like some Chinese character. Without this, one of them turns a German bill Chinese.
+    for (const p of pieces) p.text = p.text.replace(/[\u3040-\u30ff\u3400-\u9fff\u0900-\u0d7f]+/g, (c) => (p.sure < 0.75 || (c.length > 6 && new Set(c).size < c.length / 3) ? "" : c)).trim();
+    texts.push(rowsOf(pieces.filter((p) => p.text && (p.sure >= NOISE || /\d/.test(p.text)))).map((r) => r.text).join("\n"));
+  }
+  const x = parseBill(texts.join("\n"), "ocr", chosen);
+  // A shop name in letters nobody could read is worse than an empty box.
+  const native = /[\u0900-\u0d7f]/.test(x.merchant);
+  if (x.merchant && !native && (doubtful.some((w) => x.merchant.toLowerCase().includes(w.toLowerCase())) || sureness < weight * 0.8)) {
+    Object.assign(x, { merchant: "", certainty: { ...x.certainty, merchant: "missing" } });
+    x.issues.push("The shop or provider name was not clear.");
+  }
+  if (x.items.some((i) => doubtful.some((w) => i.description.includes(w))) || (unread && x.issues.some((i) => /add up/.test(i)))) x.issues.push("Some item names were not clear. Please compare them with the bill.");
+  return { x, sure: sureness / Math.max(1, weight) };
+}
+
+async function readPhoto(pages: (Blob | HTMLCanvasElement)[], progress: Progress, chosen: string): Promise<Extraction> {
+  if (TESSERACT_ONLY.has(chosen)) return ocr(pages, progress, chosen);
+  const first = await paddle(pages, progress, chosen).catch(() => null); // no internet on the first visit, or too little memory
+  if (first && (trust(first.x) >= 3 || (first.sure > 0.93 && first.x.certainty.total === "labelled"))) return first.x;
+  // It did not add up, or is in a script only the other reader knows. Let that one try, and keep the better.
+  const second = await ocr(pages, progress, chosen).catch((e) => { if (!first) throw e; return null; });
+  return !first ? second! : second && trust(second) > trust(first.x) ? second : first.x;
+}
+
 /** `language` is set only when the person picked one; otherwise it is worked out from the bill. */
 export const readBill = async (file: Blob, progress: Progress, language = ""): Promise<Extraction> => ({ ...(await readFile(file, progress, language)), reader: READER });
 
@@ -386,7 +515,7 @@ async function readFile(file: Blob, progress: Progress, language: string): Promi
     progress("This PDF is a scan, so reading it as a picture", 0);
     const pages: HTMLCanvasElement[] = [];
     for (let n = 1; n <= Math.min(pdf.numPages, MAX_PAGES); n++) pages.push(await renderPage(pdf, n, 1800));
-    return ocr(pages, progress, language);
+    return readPhoto(pages, progress, language);
   }
   progress("Cleaning up the photo", 0);
   try {
@@ -394,5 +523,5 @@ async function readFile(file: Blob, progress: Progress, language: string): Promi
   } catch {
     throw new Error(type === "heic" ? "This browser cannot open HEIC photos. Safari can, or save the photo as JPG first." : "This picture could not be opened. It may be damaged.");
   }
-  return ocr([file], progress, language);
+  return readPhoto([file], progress, language);
 }

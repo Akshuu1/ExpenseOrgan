@@ -906,7 +906,7 @@ export function fixSpelling(name: string): string {
 const monthsOf = new Map<string, { d: Dictionary; re: RegExp }>();
 /** "27 mai 2014", "27 de mayo de 2014" and "2014年5月27日" to a date the English rules can read. */
 export function datesToEnglish(line: string, language: string): string {
-  const s = line.replace(/(\d{4})\s*[年년]\s*(\d{1,2})\s*[月월]\s*(\d{1,2})\s*[日일]?/g, "$1-$2-$3")
+  const s = line.replace(/(\d{4})\s*[年년]\s*(\d{1,2})\s*[月월]\s*(\d{1,2})\s*[日일]?/g, "$1-$2-$3 ")
     .replace(/令和\s*(\d{1,2})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/g, (_, y: string, m: string, d: string) => `${2018 + Number(y)}-${m}-${d}`)
     .replace(/\b(\d{1,2})\. ?(\d{1,2})\. ?(\d{4})\b/g, "$1.$2.$3");
   const months = LANGUAGES[language]?.months;

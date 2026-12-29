@@ -1,3 +1,4 @@
+import { byPart } from "./payments";
 import { groupOf } from "./categories";
 import { addDays, addMonths, endOfMonth, MONTHS, pretty, startOfMonth, startOfWeek, today } from "./dates";
 import { allocate } from "./money";
@@ -89,7 +90,9 @@ function group(items: Item[]) {
 }
 
 export const byMerchant = (rows: Transaction[]) => tally(rows.map((t) => ({ id: t.merchant.toLowerCase() || "-", name: t.merchant || "No merchant", amount: signed(t) })));
-export const byMethod = (rows: Transaction[]) => tally(rows.map((t) => ({ id: t.payMethod || "-", name: t.payMethod || "Not recorded", amount: signed(t) })));
+export const byMethod = (rows: Transaction[]) => tally(rows.flatMap((t) => (signed(t) < 0
+  ? [{ id: t.payMethod || "-", name: t.payMethod || "Not recorded", amount: signed(t) }]
+  : byPart(t).map((p) => ({ id: p.unpaid ? "unpaid" : p.method || "-", name: p.unpaid ? "Not paid yet" : p.method || "Not recorded", amount: p.amount })))));
 
 export type Bucket = "day" | "week" | "month" | "year";
 export type Point = { key: string; label: string; long: string; amount: number };
