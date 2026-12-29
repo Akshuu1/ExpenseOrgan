@@ -2,8 +2,8 @@
 import type { Worker, WorkerOptions } from "tesseract.js";
 import { BASE } from "./brand";
 import { INDIAN, readNames, readUnsure } from "./names";
-import { fixLabels } from "./spelling";
-import { cutOut, type Piece, readHindi, readPieces, rowsOf } from "./paddle";
+import { fixLabels, mendReading, topicOf } from "./spelling";
+import { cutOut, type Piece, type Reading, readHindi, readPieces, rowsOf } from "./paddle";
 import { findDate, parseBill, trust } from "./parse";
 import type { Extraction } from "./types";
 import { billWords, LANGUAGES, looksEnglish } from "./words";
@@ -14,7 +14,7 @@ export const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp,image/hei
 export const MAX_MB = 15;
 
 /** Raise this whenever reading gets better, so bills read by an older version are offered a new reading. */
-const READER = 11;
+const READER = 12;
 export const isOldReading = (x: Extraction | null) => !!x && (x.reader ?? 1) < READER;
 
 /** Check the first bytes, not the file name: a renamed file does not get through. */
@@ -454,6 +454,7 @@ function joinReadings(main: string, hindi: string): string {
 async function paddle(pages: (Blob | HTMLCanvasElement)[], progress: Progress, chosen: string): Promise<{ x: Extraction; sure: number }> {
   const texts: string[] = [];
   const doubtful: string[] = [];
+  const maybe: Record<string, string[]> = {};
   let weight = 0, sureness = 0, unread = false, shop = "";
   for (const [at, page] of pages.entries()) {
     const img = page instanceof Blob ? await createImageBitmap(page, { imageOrientation: "from-image" }) : page;
@@ -487,15 +488,24 @@ async function paddle(pages: (Blob | HTMLCanvasElement)[], progress: Progress, c
     if (enough && unsure.length) {
       progress("Reading the words in Indian scripts");
       // Hindi first: its own small network is quick and reads even some handwriting.
-      const hindi = chosen && chosen !== "hi" ? [] : await readHindi(canvas, unsure, (f) => progress("Getting the Hindi reader ready, only needed once", f)).catch(() => []);
+      const heard = chosen && chosen !== "hi" ? [] : await readHindi(canvas, unsure, (f) => progress("Getting the Hindi reader ready, only needed once", f)).catch(() => []);
       const letters = (s = "") => s.match(/[\u0900-\u097f]/g)?.length ?? 0;
-      const sure = unsure.map((_, i) => hindi[i]?.sure >= 0.9 && letters(hindi[i].text) > 1);
+      const sure = unsure.map((_, i) => heard[i]?.sure >= 0.9 && letters(heard[i].text) > 1);
       const isHindi = chosen === "hi" || sure.filter(Boolean).length > 1;
+      // The clear words tell what kind of shop it is; that helps with the others.
+      const topic = isHindi ? topicOf(heard.map((h) => h.text).join(" ")) : "";
+      const mend = (h: Reading) => {
+        const m = mendReading(h, topic);
+        Object.assign(maybe, m.maybe);
+        if (m.mended) doubtful.push(m.text);
+        return m;
+      };
+      const hindi: Reading[] = isHindi ? heard.map(mend) : heard;
       unsure.forEach((p, i) => { if (sure[i] || (isHindi && betterInHindi(p, hindi[i]))) { sure[i] = true; if (hindi[i].sure < 0.9) doubtful.push(hindi[i].text); [p.text, p.sure] = [joinReadings(p.text, hindi[i].text), 1]; } });
       // Once we know the bill is Hindi, the Hindi reader looks at everything else too: the main one can be sure of "ISS" where 155 is written.
       if (isHindi) {
         const others = pieces.filter((p) => !unsure.includes(p)).slice(0, 120);
-        const again = await readHindi(canvas, others, () => {}).catch(() => []);
+        const again = (await readHindi(canvas, others, () => {}).catch(() => [])).map(mend);
         others.forEach((p, i) => { if (betterInHindi(p, again[i])) { if (again[i].sure < 0.9) doubtful.push(again[i].text); [p.text, p.sure] = [joinReadings(p.text, again[i].text), 1]; } });
       }
       // On a Hindi bill the shop's name is the biggest print at the top, not simply the first line.
@@ -515,12 +525,12 @@ async function paddle(pages: (Blob | HTMLCanvasElement)[], progress: Progress, c
         return w;
       }, INDIAN.includes(script) ? script : "").catch(() => []);
       rest.forEach((p, i) => {
-        const maybe = hindi[unsure.indexOf(p)];
+        const h = hindi[unsure.indexOf(p)];
         if (names[i]) [p.text, p.sure] = [names[i], 1];
-        else if (isHindi && maybe?.sure >= 0.65 && letters(maybe.text) > 2) {
+        else if (isHindi && (h?.sure >= 0.65 || maybe[h?.text]?.length) && letters(h.text) > 2) {
           // Probably right, perhaps a letter off. Better than an empty box, as long as we say so.
-          [p.text, p.sure] = [maybe.text, 0.8];
-          doubtful.push(maybe.text);
+          [p.text, p.sure] = [h.text, 0.8];
+          doubtful.push(h.text);
         } else if (/\p{L}{3}/u.test(p.text)) doubtful.push(p.text);
       });
     }
@@ -530,6 +540,7 @@ async function paddle(pages: (Blob | HTMLCanvasElement)[], progress: Progress, c
     texts.push(rowsOf(pieces.filter((p) => p.text && (p.sure >= NOISE || /\d/.test(p.text)))).map((r) => fixLabels(r.text)).join("\n"));
   }
   const x = parseBill(texts.join("\n"), "ocr", chosen);
+  if (Object.keys(maybe).length) x.maybe = maybe;
   if (shop) Object.assign(x, { merchant: shop, certainty: { ...x.certainty, merchant: "guess" } });
   // A shop name in letters nobody could read is worse than an empty box.
   const native = /[\u0900-\u0d7f]/.test(x.merchant);

@@ -209,5 +209,6 @@ export type Extraction = {
   categoryId: string;
   items: ExtractedItem[];
   certainty: Record<Field, Certainty>;
+  maybe?: Record<string, string[]>; // for a misread Hindi word: the words the picture may show
   issues: string[];
 };

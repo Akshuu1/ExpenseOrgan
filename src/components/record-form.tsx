@@ -61,7 +61,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
   const spelling = useMemo(() => {
     const names = extraction?.engine === "ocr" ? [extraction.merchant, ...extraction.items.map((i) => i.description)] : [];
     const topic = names.length ? topicOf(extraction!.text) : "";
-    return new Map(names.map((n) => [n, suggestSpelling(n, topic)]));
+    return new Map(names.map((n) => [n, suggestSpelling(n, topic, extraction!.maybe)]));
   }, [extraction]);
   const [id] = useState(() => initial.id || newId());
   // What the user picked by hand on earlier bills beats our own guess. It keeps the time it was picked, so a newer pick wins.

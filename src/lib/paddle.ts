@@ -1,5 +1,7 @@
 import type { InferenceSession } from "onnxruntime-web";
 import { BASE } from "./brand";
+import { type Slice, UNLIKELY } from "./slices";
+import { tidyVowels } from "./spelling";
 
 // PaddleOCR (PP-OCRv6 small, Apache 2.0) running inside the browser. Two small neural networks:
 // one looks at the whole photo and marks where there is text, the other reads each marked piece.
@@ -173,7 +175,7 @@ export function cutOut(source: HTMLCanvasElement, b: Rect, height: number, edge 
   return strip;
 }
 
-async function readStrip(ort: typeof import("onnxruntime-web/wasm"), read: InferenceSession, letters: string[], strip: HTMLCanvasElement): Promise<{ text: string; sure: number }> {
+async function readStrip(ort: typeof import("onnxruntime-web/wasm"), read: InferenceSession, letters: string[], strip: HTMLCanvasElement, slices?: Slice[]): Promise<{ text: string; sure: number }> {
   const result = await read.run({ [read.inputNames[0]]: new ort.Tensor("float32", tensorOf(strip), [1, 3, HEIGHT, strip.width]) });
   const { data, dims } = result[read.outputNames[0]];
   const chances = data as Float32Array;
@@ -183,6 +185,11 @@ async function readStrip(ort: typeof import("onnxruntime-web/wasm"), read: Infer
   for (let t = 0; t < steps; t++) {
     let top = 0;
     for (let k = 1; k < size; k++) if (chances[t * size + k] > chances[t * size + top]) top = k;
+    if (slices) {
+      const slice: Slice = {};
+      for (let k = 0; k < size; k++) if (chances[t * size + k] > UNLIKELY) slice[letters[k] ?? ""] = chances[t * size + k];
+      slices.push(slice);
+    }
     if (top && top !== before) {
       text += letters[top] ?? "";
       total += chances[t * size + top];
@@ -193,15 +200,16 @@ async function readStrip(ort: typeof import("onnxruntime-web/wasm"), read: Infer
   return { text: text.trim(), sure: text.trim() ? total / count : 0 };
 }
 
+export type Reading = { text: string; sure: number; slices: Slice[] };
 /** Read pieces again with the Hindi network. */
-export async function readHindi(source: HTMLCanvasElement, pieces: Rect[], progress: (fraction: number) => void): Promise<{ text: string; sure: number }[]> {
+export async function readHindi(source: HTMLCanvasElement, pieces: Rect[], progress: (fraction: number) => void): Promise<Reading[]> {
   const { ort } = await load(progress);
   const { read, letters } = await loadHindi(progress);
-  const out: { text: string; sure: number }[] = [];
+  const out: Reading[] = [];
   for (const b of pieces) {
-    const { text, sure } = await readStrip(ort, read, letters, cutOut(source, b, HEIGHT));
-    // A stroke that no Hindi word can have: a halant straight after a vowel sign or a full vowel.
-    out.push({ text: text.replace(/([\u0904-\u0914\u093e-\u094c])\u094d/g, "$1"), sure });
+    const slices: Slice[] = [];
+    const { text, sure } = await readStrip(ort, read, letters, cutOut(source, b, HEIGHT), slices);
+    out.push({ text: tidyVowels(text), sure, slices });
   }
   return out;
 }
