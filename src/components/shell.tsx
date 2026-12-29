@@ -31,7 +31,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const on = (href: string) => path === href || path.startsWith(href + "/");
 
   useEffect(() => {
-    if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") navigator.serviceWorker.register(`${BASE}/sw.js`).catch(() => {});
+    if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") navigator.serviceWorker.register(`${BASE}/sw.js?build=${process.env.NEXT_PUBLIC_BUILD}&engine=${process.env.NEXT_PUBLIC_ENGINE}`).catch(() => {});
   }, []);
 
   // An installed app can stay open for days. When someone comes back to it, move to the newest version,

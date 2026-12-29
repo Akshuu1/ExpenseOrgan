@@ -40,6 +40,18 @@ export const dueNow = (s: State, now = today()) => allReminders(s, now).filter((
 
 const esc = (t: string) => t.replace(/[\\;,]/g, "\\$&").replace(/\n/g, "\\n");
 
+/** Calendar files allow 75 bytes a line. Longer ones go on in the next line, after a space. */
+function fold(line: string): string {
+  let out = "", used = 0;
+  for (const c of line) {
+    const bytes = new TextEncoder().encode(c).length;
+    if (used + bytes > 74) [out, used] = [`${out}\r\n `, 1];
+    out += c;
+    used += bytes;
+  }
+  return out;
+}
+
 /** A calendar file, so the phone's own calendar gives the alert even when Ownly is closed. */
 export function toCalendar(rs: Reminder[]): string {
   const stamp = new Date().toISOString().replace(/[-:]|\.\d+/g, "");
@@ -54,5 +66,5 @@ export function toCalendar(rs: Reminder[]): string {
     ...[...new Set(r.leads)].flatMap((d) => ["BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${esc(r.title)}`, d === 0 ? "TRIGGER:PT9H" : `TRIGGER:-P${d - 1}DT15H`, "END:VALARM"]),
     "END:VEVENT",
   ]);
-  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Ownly//EN", ...events, "END:VCALENDAR"].join("\r\n") + "\r\n";
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Ownly//EN", ...events, "END:VCALENDAR"].map(fold).join("\r\n") + "\r\n";
 }

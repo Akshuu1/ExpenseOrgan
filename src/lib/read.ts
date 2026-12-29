@@ -15,7 +15,7 @@ export const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp,image/hei
 export const MAX_MB = 15;
 
 /** Raise this whenever reading gets better, so bills read by an older version are offered a new reading. */
-const READER = 13;
+const READER = 14;
 export const isOldReading = (x: Extraction | null) => !!x && (x.reader ?? 1) < READER;
 
 /** Check the first bytes, not the file name: a renamed file does not get through. */
@@ -54,7 +54,8 @@ type Pdf = Awaited<ReturnType<typeof openPdf>>;
 
 export async function renderPage(pdf: Pdf, n: number, width: number): Promise<HTMLCanvasElement> {
   const page = await pdf.getPage(n);
-  const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });
+  const real = page.getViewport({ scale: 1 });
+  const viewport = page.getViewport({ scale: Math.min(width / real.width, 12000 / real.height) }); // browsers refuse longer pictures
   const canvas = document.createElement("canvas");
   canvas.width = viewport.width;
   canvas.height = viewport.height;
@@ -595,6 +596,10 @@ async function paddle(pages: (Blob | HTMLCanvasElement)[], progress: Progress, c
   const x = parseBill(texts.join("\n"), "ocr", chosen, model);
   if (Object.keys(maybe).length) x.maybe = maybe;
   if (shop) Object.assign(x, { merchant: shop, certainty: { ...x.certainty, merchant: "guess" } });
+  // At the top stands a shop, whatever name it carries. When the words around it are clear and the picture allows one
+  // word only, take that: "अनरूर्णा मिष्ठान भंडार" is "अन्नपूर्णा मिष्ठान भंडार". The person is still asked to compare.
+  const parts = x.merchant.split(" ");
+  if (parts.filter((w) => maybe[w]).length === 1 && parts.length > 1) x.merchant = parts.map((w) => (maybe[w]?.length === 1 ? maybe[w][0] : w)).join(" ");
   // A shop name in letters nobody could read is worse than an empty box.
   const native = /[\u0900-\u0d7f]/.test(x.merchant);
   if (x.merchant && !native && (doubtful.some((w) => x.merchant.toLowerCase().includes(w.toLowerCase())) || sureness < weight * 0.8)) {
@@ -628,10 +633,14 @@ async function readFile(file: Blob, progress: Progress, language: string): Promi
     progress("Opening the PDF");
     const pdf = await openPdf(file);
     const text = await pdfText(pdf);
-    if (text.replace(/\s/g, "").length > 60) return parseBill(text, "pdf-text", language, model);
+    if (text.replace(/\s/g, "").length > 60) {
+      void pdf.loadingTask.destroy();
+      return parseBill(text, "pdf-text", language, model);
+    }
     progress("This PDF is a scan, so reading it as a picture", 0);
     const pages: HTMLCanvasElement[] = [];
     for (let n = 1; n <= Math.min(pdf.numPages, MAX_PAGES); n++) pages.push(await renderPage(pdf, n, 1800));
+    void pdf.loadingTask.destroy();
     return readPhoto(pages, progress, language);
   }
   progress("Cleaning up the photo", 0);

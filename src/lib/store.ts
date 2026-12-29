@@ -46,20 +46,39 @@ let dbPromise: Promise<IDBDatabase> | null = null;
 let channel: BroadcastChannel | null = null;
 
 function openDb(): Promise<IDBDatabase> {
-  return (dbPromise ??= new Promise((resolve, reject) => {
+  if (dbPromise) return dbPromise;
+  const mine = new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open("ownly", 1);
     req.onupgradeneeded = () => [...TABLES, "files"].forEach((t) => req.result.createObjectStore(t, { keyPath: "id" }));
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      req.result.onclose = forget;
+      req.result.onversionchange = () => { req.result.close(); forget(); };
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error);
-  }));
+  });
+  const forget = () => { if (dbPromise === mine) dbPromise = null; };
+  mine.catch(forget); // a failed start must not block the next try
+  return (dbPromise = mine);
+}
+/** Phones close the connection of an app that was in the background. Then open it again, once. */
+async function begin(names: string[], mode: IDBTransactionMode = "readonly"): Promise<IDBTransaction> {
+  try {
+    return (await openDb()).transaction(names, mode);
+  } catch {
+    dbPromise = null;
+    return (await openDb()).transaction(names, mode);
+  }
 }
 const wait = <T,>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 
-async function load() {
+let saves = 0;
+async function load(): Promise<void> {
   try {
-    const db = await openDb();
-    const tx = db.transaction(TABLES);
+    const seen = saves;
+    const tx = await begin(TABLES);
     const rows = await Promise.all(TABLES.map((t) => wait(tx.objectStore(t).getAll())));
+    if (seen !== saves) return load(); // something was saved meanwhile, so these rows may already be old
     set({ ...(Object.fromEntries(TABLES.map((t, i) => [t, rows[i]])) as unknown as State), ready: true, error: "" });
     // Another open tab changed something: reload so the two never drift apart.
     if (!channel && "BroadcastChannel" in window) {
@@ -67,6 +86,7 @@ async function load() {
       channel.onmessage = () => void load();
     }
   } catch {
+    if (state.ready && !state.error) return; // keep what is on the screen
     set({ ...empty(), ready: true, error: "This browser is blocking storage (private windows often do), so nothing you add can be saved." });
   }
 }
@@ -74,14 +94,19 @@ async function load() {
 /** Nothing went wrong and nothing was saved. The message is for the user as it is. */
 export class Refused extends Error {}
 
+/** What to tell the person when something failed. */
+export function reason(e: unknown): string {
+  if (e instanceof Error && e.name === "QuotaExceededError") return "This device is out of space, so that was not saved. Free some space and try again.";
+  return e instanceof Refused ? e.message : `That did not work: ${e instanceof Error && e.message ? e.message : "unknown error"}`;
+}
+
 /** What must still be true in storage at the moment of saving. Another tab may have got there first. */
 export interface Guard { table: Table; id: string; ok: (row: unknown) => boolean; message: string }
 
 /** Save a group of changes together. Returns a function that undoes all of them. */
 export async function commit(ops: Op[], guard?: Guard): Promise<() => Promise<unknown>> {
   if (!ops.length) return async () => {};
-  const db = await openDb();
-  const tx = db.transaction([...new Set([...ops.map((o) => o.table), ...(guard ? [guard.table] : [])])], "readwrite");
+  const tx = await begin([...new Set([...ops.map((o) => o.table), ...(guard ? [guard.table] : [])])], "readwrite");
   const done = new Promise<void>((ok, no) => {
     tx.oncomplete = () => ok();
     tx.onerror = tx.onabort = () => no(tx.error ?? new Error("Could not save"));
@@ -108,38 +133,33 @@ export async function commit(ops: Op[], guard?: Guard): Promise<() => Promise<un
     throw e instanceof Refused ? e : tx.error ?? e;
   }
   await done;
+  saves++;
 
-  const next = { ...state };
+  const changed = new Map<Table, Map<string, { id: string }>>();
   for (const op of ops) {
     if (op.table === "files") continue;
-    const id = "put" in op ? op.put.id : op.del;
-    const rows = next[op.table] as { id: string }[];
-    const at = rows.findIndex((r) => r.id === id);
-    const copy = rows.slice();
-    if ("put" in op) {
-      if (at < 0) copy.push(op.put);
-      else copy[at] = op.put;
-    } else if (at >= 0) copy.splice(at, 1);
-    (next as Record<string, unknown>)[op.table] = copy;
+    const rows = changed.get(op.table) ?? new Map((state[op.table] as { id: string }[]).map((r) => [r.id, r]));
+    changed.set(op.table, rows);
+    if ("put" in op) rows.set(op.put.id, op.put);
+    else rows.delete(op.del);
   }
-  set(next);
+  set({ ...state, ...Object.fromEntries([...changed].map(([t, rows]) => [t, [...rows.values()]])) });
   channel?.postMessage(1);
   return () => commit(undo);
 }
 
 export async function getFile(id: string): Promise<Blob | null> {
-  const db = await openDb();
-  const row = (await wait(db.transaction("files").objectStore("files").get(id))) as FileRow | undefined;
+  const row = (await wait((await begin(["files"])).objectStore("files").get(id))) as FileRow | undefined;
   return row?.blob ?? null;
 }
 
 /** Permanently remove everything, including original files. */
 export async function eraseAll() {
-  const db = await openDb();
   const names = [...TABLES, "files"];
-  const tx = db.transaction(names, "readwrite");
+  const tx = await begin(names, "readwrite");
   names.forEach((n) => tx.objectStore(n).clear());
-  await new Promise<void>((ok, no) => { tx.oncomplete = () => ok(); tx.onerror = () => no(tx.error); });
+  await new Promise<void>((ok, no) => { tx.oncomplete = () => ok(); tx.onerror = tx.onabort = () => no(tx.error); });
+  saves++;
   set({ ...empty(), ready: true });
   channel?.postMessage(1);
 }

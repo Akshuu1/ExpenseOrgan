@@ -4,7 +4,7 @@ import { X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { symbolOf } from "@/lib/money";
-import { allCategories, getFile, Refused, useDB } from "@/lib/store";
+import { allCategories, getFile, reason, useDB } from "@/lib/store";
 
 export { cx };
 
@@ -55,7 +55,7 @@ export function Field({ label, hint, error, children, className }: { label: stri
 
 type TextProps = Omit<ComponentProps<"input">, "onChange" | "value"> & { label: string; value: string; onChange: (v: string) => void; hint?: ReactNode; error?: string; wrap?: string };
 export function Text({ label, hint, error, wrap, onChange, className, ...p }: TextProps) {
-  return <Field label={label} hint={hint} error={error} className={wrap}>{(a) => <input className={cx("control", className)} onChange={(e) => onChange(e.target.value)} {...p} {...a} />}</Field>;
+  return <Field label={label} hint={hint} error={error} className={wrap}>{(a) => <input className={cx("control", className)} max={p.type === "date" ? "2100-12-31" : undefined} onChange={(e) => onChange(e.target.value)} {...p} {...a} />}</Field>;
 }
 /** A money box with its currency sign inside. */
 export function Amount({ label, hint, error, wrap, onChange, currency, ...p }: TextProps & { currency: string }) {
@@ -196,7 +196,7 @@ export function useBusy() {
     try {
       await fn();
     } catch (e) {
-      say(e instanceof Refused ? e.message : e instanceof DOMException && e.name === "QuotaExceededError" ? "This device is out of space, so that was not saved." : `That did not work: ${e instanceof Error ? e.message : "unknown error"}`);
+      say(reason(e));
     } finally {
       lock.current = false;
       setBusy(false);

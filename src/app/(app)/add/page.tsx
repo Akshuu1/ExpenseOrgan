@@ -7,14 +7,14 @@ import { RecordForm } from "@/components/record-form";
 import { cx, Notice, Page } from "@/components/ui";
 import { blankTransaction } from "@/lib/import";
 import { ACCEPT, takeIn } from "@/lib/intake";
-import { settingsOf, useDB } from "@/lib/store";
+import { reason, settingsOf, useDB } from "@/lib/store";
 
 export default function Add() {
   const q = useSearchParams();
   const db = useDB();
   const type = q.get("type");
   const rec = db.recurring.find((r) => r.id === q.get("recurring"));
-  if (!type && !rec) return <Choose shared={q.has("shared")} />;
+  if (!type && !rec) return <Choose />;
   const purchase = type === "purchase";
   const initial = {
     ...blankTransaction(settingsOf(db).currency),
@@ -56,14 +56,14 @@ const Stack = () => (
   </div>
 );
 
-function Choose({ shared }: { shared: boolean }) {
+function Choose() {
   const router = useRouter();
   const [job, setJob] = useState<{ name: string; message: string; fraction?: number; preview: string } | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [over, setOver] = useState(false);
   const busy = useRef(false);
 
-  const take = useCallback(async (files: File[]) => {
+  const take = useCallback(async (files: File[], stored?: (f: File) => Promise<unknown>) => {
     if (busy.current || !files.length) return;
     busy.current = true;
     setProblems([]);
@@ -76,8 +76,10 @@ function Choose({ shared }: { shared: boolean }) {
       try {
         const r = await takeIn(f, (message, fraction) => setJob({ name, preview, message, fraction }));
         first ||= r.docId;
+        await stored?.(f);
       } catch (e) {
-        wrong.push(e instanceof Error ? e.message : `${f.name} could not be saved.`);
+        wrong.push(e instanceof DOMException ? reason(e) : e instanceof Error ? e.message : `${f.name} could not be saved.`);
+        if (!(e instanceof DOMException)) await stored?.(f); // not a bill we can keep, so do not offer it again
       }
       if (preview) URL.revokeObjectURL(preview);
     }
@@ -87,20 +89,20 @@ function Choose({ shared }: { shared: boolean }) {
     if (first && !wrong.length) router.push(`/review?doc=${first}`);
   }, [router]);
 
+  // Bills shared from another app wait in this cache. Looked at on every visit, so one that was interrupted is not lost.
   useEffect(() => {
-    if (!shared || !("caches" in window)) return;
-    void (async () => {
+    if (!("caches" in window)) return;
+    (async () => {
       const inbox = await caches.open("ownly-inbox");
-      const files: File[] = [];
+      const files = new Map<File, Request>();
       for (const req of await inbox.keys()) {
         const res = (await inbox.match(req))!;
         const type = res.headers.get("content-type") ?? "";
-        files.push(new File([await res.blob()], decodeURIComponent(res.headers.get("x-name") ?? "Shared bill"), { type }));
-        await inbox.delete(req);
+        files.set(new File([await res.blob()], decodeURIComponent(res.headers.get("x-name") ?? "Shared bill"), { type }), req);
       }
-      await take(files);
-    })();
-  }, [shared, take]);
+      await take([...files.keys()], (f) => inbox.delete(files.get(f)!)); // each leaves the inbox only once it is saved
+    })().catch(() => {});
+  }, [take]);
 
   return (
     <Page narrow title="Add a record">

@@ -21,6 +21,7 @@ export function DocView({ doc, tall }: { doc: Doc; tall?: boolean }) {
       const pdf = await openPdf(file.blob);
       const made: HTMLCanvasElement[] = [];
       for (let n = 1; n <= Math.min(pdf.numPages, 10); n++) made.push(await renderPage(pdf, n, 1400));
+      void pdf.loadingTask.destroy();
       if (!live) return;
       made.forEach((c, i) => { c.className = "w-full"; c.setAttribute("role", "img"); c.setAttribute("aria-label", `${doc.name}, page ${i + 1}`); });
       pages.current?.replaceChildren(...made);

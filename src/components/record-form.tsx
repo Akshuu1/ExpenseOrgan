@@ -158,7 +158,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
   const errors = {
     title: t.title.trim() ? "" : "Give it a name, like “Groceries”.",
     total: Number.isNaN(effective) || effective <= 0 ? "Enter an amount above zero." : "",
-    date: t.date ? "" : "Pick a date.",
+    date: !t.date ? "Pick a date." : t.date < "1950" || t.date > "2100" ? "Check the year." : "",
     payments: pays && !comesBack(t.type) ? paymentsError(pays, zero(effective), t.currency) : "",
     extras: [amt.discount, amt.tax, amt.charges, amt.roundOff].some((x) => Number.isNaN(paise(x))) ? "Use numbers only." : "",
     rows: rows.some((r) => !r.description.trim() || Number.isNaN(paise(r.total)) || !(Number(r.qty) > 0)) ? "Each item needs a name, a quantity and an amount." : "",

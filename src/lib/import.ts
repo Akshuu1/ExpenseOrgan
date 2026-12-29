@@ -28,14 +28,19 @@ export function parseCsv(text: string): string[][] {
     } else cell += c;
   }
   if (cell || row.length) rows.push([...row, cell]);
-  return rows.map((r) => r.map((x) => x.trim())).filter((r) => r.some(Boolean));
+  return trimRows(rows.map((r) => r.map((x) => x.trim())));
+}
+/** Blank rows between the others stay, so "Row 12" means row 12 in the person's own file. */
+function trimRows(rows: string[][]): string[][] {
+  const used = (r: string[]) => r.some(Boolean);
+  return rows.slice(Math.max(0, rows.findIndex(used)), rows.findLastIndex(used) + 1);
 }
 
 export async function readSheet(file: File): Promise<string[][]> {
   if (/\.xlsx$/i.test(file.name)) {
     const { readSheet: read } = await import("read-excel-file/browser");
     const rows = await read(file);
-    return rows.map((r) => r.map((c) => (c instanceof Date ? c.toISOString().slice(0, 10) : c === null || c === undefined ? "" : String(c).trim()))).filter((r) => r.some(Boolean));
+    return trimRows(rows.map((r) => r.map((c) => (c instanceof Date ? c.toISOString().slice(0, 10) : c === null || c === undefined ? "" : String(c).trim()))));
   }
   return parseCsv(await file.text());
 }
@@ -56,13 +61,14 @@ export function guessMapping(head: string[]): Mapping {
 export type ImportRow = { line: number; error: string; tx: Transaction | null };
 
 export function buildRows(rows: string[][], map: Mapping, cats: Category[], currency: string, id: () => string, taught: (shop: string) => string | undefined = () => undefined): ImportRow[] {
-  return rows.map((r, i) => {
+  return rows.flatMap((r, i): ImportRow[] => {
+    if (!r.some(Boolean)) return [];
     const get = (t: Target) => (map[t] === undefined ? "" : (r[map[t]] ?? ""));
     const line = i + 2;
     const date = findDate(get("date"));
-    if (!date) return { line, tx: null, error: get("date") ? `"${get("date")}" is not a date we can read` : "No date" };
+    if (!date) return [{ line, tx: null, error: get("date") ? `"${get("date")}" is not a date we can read` : "No date" }];
     const amount = toPaise(get("total"));
-    if (Number.isNaN(amount) || amount === 0) return { line, tx: null, error: get("total") ? `"${get("total")}" is not an amount` : "No amount" };
+    if (Number.isNaN(amount) || amount === 0) return [{ line, tx: null, error: get("total") ? `"${get("total")}" is not an amount` : "No amount" }];
     const typed = get("type").toLowerCase();
     const type = (["purchase", "expense", "refund", "credit"].includes(typed) ? typed : amount < 0 ? "refund" : "expense") as TxType;
     const merchant = get("merchant");
@@ -71,10 +77,10 @@ export function buildRows(rows: string[][], map: Mapping, cats: Category[], curr
     const cat = named ? cats.find((c) => c.name.toLowerCase() === named) ?? cats.find((c) => c.name.toLowerCase().startsWith(named)) : undefined;
     const guess = taught(merchant || title) || classifyBill(merchant, title).categoryId || classifyItem(title).categoryId;
     const total = Math.abs(amount);
-    return {
+    return [{
       line, error: "",
       tx: { ...blankTransaction(currency), id: id(), type, title, date, merchant, total, amountPaid: total, invoiceNo: get("invoiceNo"), notes: get("notes"), payMethod: get("payMethod"), categoryId: cat?.id ?? guess ?? UNSORTED },
-    };
+    }];
   });
 }
 

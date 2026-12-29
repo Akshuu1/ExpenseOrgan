@@ -20,7 +20,9 @@ export const CURRENCY_CHOICES = CURRENCIES.map((c) => [c, symbolOf(c) === c ? `$
 export function toPaise(text: string | number): number {
   if (typeof text === "number") return Math.round(text * 100);
   // Indian grouping never ends in two digits, so a typed "29,96" can only mean 29.96.
-  const clean = text.trim().replace(/^(\D*\d+),(\d{2})(\D*)$/, "$1.$2$3").replace(/rs\.?|\b[A-Z]{3}\b|inr|[\p{Sc},\s]/giu, "");
+  // In "1.234,56" the dots only group the digits, as in most of Europe.
+  const plain = text.trim().replace(/(?<![\d.,])\d{1,3}(?:\.\d{3})+,\d{1,2}(?!\d)/, (x) => x.replaceAll(".", "").replace(",", "."));
+  const clean = plain.replace(/^(\D*\d+),(\d{2})(\D*)$/, "$1.$2$3").replace(/rs\.?|\b[A-Z]{3}\b|inr|[\p{Sc},\s]/giu, "");
   if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(clean)) return NaN;
   return Math.round(Number(clean) * 100);
 }

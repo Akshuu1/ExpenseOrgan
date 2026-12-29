@@ -6,6 +6,7 @@ import { parseQuery, runQuery } from "@/lib/search";
 import { dueNow, toCalendar, allReminders, warrantyStatus } from "@/lib/reminders";
 import { duplicateIds, findDuplicates, findOriginal, findRepaired } from "@/lib/duplicates";
 import { buildRows, guessMapping, parseCsv } from "@/lib/import";
+import { rowOps } from "@/lib/backup";
 import { safeCell, toCsv } from "@/lib/export";
 import { sampleData } from "@/lib/sample";
 import { allCategories, deleteProductOps, deleteTransactionOps, TABLES, type State } from "@/lib/store";
@@ -20,6 +21,7 @@ describe("money", () => {
   it("parses Indian formats and rejects junk", () => {
     expect([toPaise("₹1,23,456.50"), toPaise("Rs. 99"), toPaise("0.29")]).toEqual([12345650, 9900, 29]);
     expect(toPaise("12abc")).toBeNaN();
+    expect(["1.234,56", "€ 12.345.678,90", "-1.234,5", "29,96", "1,234.56"].map(toPaise)).toEqual([123456, 1234567890, -123450, 2996, 123456]);
     expect(money(12345650)).toBe("₹1,23,456.50");
   });
   it("splits without losing a paisa", () => {
@@ -170,5 +172,33 @@ describe("duplicates over time", () => {
     expect([...duplicateIds(db, [row, { ...row, id: "m", total: 5 }])]).toEqual(["n"]);
     const late = (id: string, date: string) => ({ ...row, id, date });
     expect([...duplicateIds(db, [late("a", "2025-05-11"), late("b", "2025-05-12"), late("c", "2025-05-20")])]).toEqual(["a"]); // one purchase explains one row
+  });
+});
+
+it("counts blank rows, so an import error names the row in the person's own file", () => {
+  const rows = parseCsv("Date,Amount\n05/12/2026,10\n\n,\nsoon,5\n\n");
+  expect(buildRows(rows.slice(1), guessMapping(rows[0]), CATEGORIES, "INR", () => "x").map((r) => [r.line, !!r.error])).toEqual([[2, false], [5, true]]);
+});
+
+it("folds long calendar lines without breaking a letter", () => {
+  const cal = toCalendar([{ id: "a", kind: "bill", title: "बिजली का बिल ".repeat(12).trim(), detail: "Unpaid bill", date: "2027-01-05", amount: 1, href: "", leads: [3] }]);
+  expect(cal.split("\r\n").every((l) => new TextEncoder().encode(l).length <= 75)).toBe(true);
+  expect(cal.replace(/\r\n /g, "")).toContain("बिजली का बिल ".repeat(12).trim());
+});
+
+describe("restoring a backup", () => {
+  const tables = () => structuredClone(Object.fromEntries(TABLES.map((t) => [t, s[t]]))) as unknown as Record<string, Record<string, unknown>[]>;
+  const ops = (t: ReturnType<typeof tables>) => rowOps(t as never);
+  it("takes everything the app saves", () => expect(ops(tables()).length).toBe(TABLES.reduce((n, t) => n + s[t].length, 0)));
+  it("refuses rows that would break the screens", () => {
+    for (const bad of [{ date: "2026-13-45" }, { total: "12" }, { type: "gift" }, { currency: "rupees" }, { id: 7 }, { title: undefined }]) {
+      const t = tables();
+      Object.assign(t.transactions[0], bad);
+      expect(() => ops(t)).toThrow("damaged");
+    }
+  });
+  it("keeps the bill when only its reading is damaged", () => {
+    const doc = { id: "d", name: "a.pdf", mime: "application/pdf", size: 1, hash: "", uploadedAt: "", status: "saved", extraction: { items: "x" } };
+    expect(ops({ docs: [doc] })).toEqual([{ table: "docs", put: { ...doc, extraction: null } }]);
   });
 });
