@@ -102,7 +102,9 @@ export function wordsSeen(slices: Slice[], read: string, topic = ""): { sure: bo
   const [first, second] = list;
   if (!first) return { sure: false, words: [] };
   const alone = !second || second.far - first.far > APART;
-  return { sure: alone && first.topic !== "name" && first.far <= (key.length < 4 ? SHORT : SEEN), words: (alone ? [first] : list.filter((w) => w.far - first.far < APART).slice(0, 3)).map((w) => w.word) };
+  // A word of this very kind of shop needs less proof: "स्माल" in a clothes shop is "रूमाल".
+  const fits = topic !== "" && first.topic === topic;
+  return { sure: alone && first.topic !== "name" && (fits || first.far <= (key.length < 4 ? SHORT : SEEN)), words: (alone ? [first] : list.filter((w) => w.far - first.far < APART).slice(0, 3)).map((w) => w.word) };
 }
 
 const HINDI = /[\u0900-\u0963\u0971-\u097f]/;
@@ -159,7 +161,9 @@ function apart(word: string): string {
 }
 
 /** A stroke that no Hindi word can have: a halant straight after a vowel sign or a full vowel. */
-export const tidyVowels = (s: string) => s.replace(/([\u0904-\u0914\u093e-\u094c])\u094d/g, "$1");
+export const tidyVowels = (s: string) => s.replace(/([\u0904-\u0914\u093e-\u094c])\u094d/g, "$1")
+  // "कृिष": the ि is drawn before its letter, and was read before it too. It can never follow another vowel sign.
+  .replace(/([\u093e\u0940-\u094c])\u093f([\u0915-\u0939](?:\u094d[\u0915-\u0939])*)/g, "$1$2\u093f");
 
 /** Words that often stand together. Knowing one makes a poor reading of the other enough. */
 const PAIRS = `लेबर पेमेंट/लेबर चार्ज/लेबर खर्च/मजदूरी खर्च/ऑयल पेंट/सरसों तेल/मूंगफली तेल/अरहर दाल/मूंग दाल/चना दाल/मसूर दाल/उड़द दाल/चाय पत्ती/बासमती चावल/लाल मिर्च/काला नमक/सीमेंट बोरी/ईंट भट्ठा/वायर बंडल/नल फिटिंग/बिजली फिटिंग/स्कूल बैग/स्कूल फीस/गैस सिलेंडर/दूध पैकेट/ढुलाई भाड़ा/गाड़ी भाड़ा/ट्रैक्टर भाड़ा/जनरल स्टोर/किराना स्टोर/मेडिकल स्टोर/किराना भंडार/मिष्ठान भंडार/वस्त्र भंडार/खाद बीज/बिल्डिंग मटेरियल/प्लास्टर काम/पेंट काम/टाइल्स काम/कुल योग/कुल राशि/ऑटो पार्ट्स`.split("/").map((p) => p.split(" "));

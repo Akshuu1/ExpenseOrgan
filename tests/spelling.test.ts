@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chanceOf, distance, keyOf, mendReading, suggestSpelling, topicOf } from "@/lib/spelling";
+import { chanceOf, distance, keyOf, mendReading, suggestSpelling, topicOf, tidyVowels } from "@/lib/spelling";
 import type { Slice } from "@/lib/slices";
 
 describe("Hindi spelling suggestions", () => {
@@ -58,4 +58,9 @@ describe("comparing a word with the picture", () => {
     expect(r).toMatchObject({ text: "पुधाकर", mended: false, maybe: { पुधाकर: ["सुधाकर"] } });
     expect(suggestSpelling("पुधाकर कांस्ट्रक्शन", "building", r.maybe)).toEqual(["सुधाकर कांस्ट्रक्शन"]);
   });
+});
+
+it("puts a short i back behind its letter when it was read before it", () => {
+  expect(tidyVowels("कृिष")).toBe("कृषि");
+  expect(tidyVowels("मिठाई")).toBe("मिठाई");
 });

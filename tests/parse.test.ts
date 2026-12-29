@@ -328,3 +328,42 @@ it("a bill without cents or a currency sign: 72.000 is seventy-two thousand", ()
   // With cents on the bill, the point stays a point.
   expect(parseBill("Cheese 1.250 kg\nHam 2.500 kg\nTotal 12.75", "ocr").total).toBe(1275);
 });
+
+describe("the name of the shop", () => {
+  const shop = (top: string) => parseBill(`${top}\nInvoice No: 1\nTea  10.00\nTotal  10.00`, "ocr").merchant;
+  it("does not take the company number for a PIN code, or BHD for money", () => {
+    expect(shop("77 QUICK MART S/B (400123-X)\nLOT P.T. 1200, JALAN BUNGA,")).toBe("77 Quick Mart S/B");
+    expect(shop("TERANG HARDWARE SDN BHD\n400456-U\n120, JALAN MAWAR,")).toBe("Terang Hardware Sdn Bhd");
+  });
+  it("joins a name printed on two lines", () => expect(shop("SUNNY BOOK\nCO. (M) SDN BHD\n(Co. No. 400789-W)")).toBe("Sunny Book Co. (M) Sdn Bhd"));
+  it("takes the seller, not the buyer", () => {
+    expect(shop("Mira Industries\n12 Station Road, Pune\nBill To:\nAnand Enterprises Pvt Ltd")).toBe("Mira Industries");
+    expect(shop("Consignee\nClearview Stores Pvt Ltd\nTara Services\nDoor No. 7, Main Road")).toBe("Tara Services");
+  });
+  it("prefers the name people know when it is printed again", () => {
+    expect(shop("Zed Fibernet\nZenith Convergence Technologies Ltd\nPlan : Zed Storm 300 Mbps")).toBe("Zed Fibernet");
+    expect(shop("lim mei hua\nMR F.I.X. (M) SDN BHD\n(CO.REG : 400321-D)")).toBe("Mr F.I.X. (M) Sdn Bhd");
+  });
+  it("leaves the box empty rather than take an item for the shop", () => expect(parseBill("合計金額（税込）  1,080\n品名  数量  単価  金額\nお茶  1  1,080  1,080", "ocr").merchant).toBe(""));
+});
+it("keeps a number in a name when the bill has no quantity column", () => {
+  const x = parseBill("Sunrise Dental Clinic\nReceipt No: 2219\nTreatment / Particulars    Amount\nRoot Canal Sitting 1    1200.00\nX-Ray    500.00\nTotal    1700.00", "ocr");
+  expect(x.items.map((i) => [i.description, i.qty, i.total])).toEqual([["Root Canal Sitting 1", 1, 120000], ["X-Ray", 1, 50000]]);
+});
+it("does not take the summing up for things bought", () => {
+  const x = parseBill("CORNER HARDWARE\nLED Tube 20W    50.00\nWall Plug    7.00\nTOT QTY 2    57.00\nSUB T01    57.00\nItem Count: 2    57.00\nGST    3.42\nTotal    60.42", "ocr");
+  expect(x.items.map((i) => i.description).filter((d) => /qty|sub|count|^gst/i.test(d))).toEqual([]);
+});
+it("keeps a line of its own when the currency stands at the end of the line above", () => {
+  const x = parseBill("NEGOZIO\nLampada    99,98 EUR\n2 x 49,99 EUR\nVaso    5,00 EUR\nTOTALE    104,98 EUR", "ocr", "it");
+  expect(x.items.map((i) => [i.description, i.qty, i.total])).toEqual([["Lampada", 2, 9998], ["Vaso", 1, 500]]);
+});
+it("finds the weighed item under a line of column names", () => {
+  const x = parseBill("MARKT GMBH\nBROT 500G    1,39\nBANANEN    2\nkg  EUR/kg    EUR\n1,273    1,39    1,77\nESSIG    2    0,45\nSUMME    EUR    3,61", "ocr", "de");
+  expect(x.items.map((i) => [i.description, i.qty, i.total])).toContainEqual(["BANANEN", 1.273, 177]);
+});
+it("stays quick on a PDF whose text is one endless line", () => {
+  const start = Date.now();
+  parseBill(Array(8).fill("12.50 ".repeat(2000)).join("\n"), "pdf-text");
+  expect(Date.now() - start).toBeLessThan(3000);
+});

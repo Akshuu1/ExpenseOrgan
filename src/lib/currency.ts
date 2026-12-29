@@ -57,7 +57,10 @@ export const WHOLE = new Set(["IDR", "VND", "CLP", "COP", "KRW", "JPY", "HUF"]);
 export const THOUSANDTHS = new Set(["KWD", "BHD", "OMR", "JOD"]);
 
 const SIGN = "[\\p{Sc}]|EUR|USD|GBP|HK\\$|NT\\$|S\\$|R\\$|RM|MYR|Rp\\.?|IDR|THB|บาท|VN[DĐ]|đ|円|元|원|KRW|JPY|CNY|RMB|AED|Dhs?\\.?|SAR|SR|QAR|KWD|KD|BHD|OMR|EGP|MAD|DH|د\\.إ|ر\\.س|ر\\.ق|د\\.ك|ر\\.ع|ج\\.م|ريال|درهم|جنيه|zł|zl|PLN|Kč|CZK|Ft|HUF|lei|LEI|RON|лв\\.?|TL|TRY|руб\\.?|р\\.|RUB|грн\\.?|UAH|CHF|kr\\.?|SEK|NOK|DKK|ש\"ח|টাকা|Tk\\.?|रु\\.?|ரூ\\.?";
-const BEFORE = new RegExp(`(?<![\\p{L}])(?:${SIGN})\\s?(?=-?\\d)`, "gu");
+const BEFORE = new RegExp(`(?<![\\p{L}])(?<!\\bSDN\\.? ?)(?:${SIGN})[^\\S\\n]?(?=-?\\d)`, "gu");
 const AFTER = new RegExp(`(?<=\\d)[ ]?(?:${SIGN})(?![\\p{L}])`, "gu");
-/** Take the currency signs off the amounts, once we know which it is. */
-export const dropSigns = (text: string) => text.replace(BEFORE, "").replace(AFTER, "");
+/** Take the currency signs off the amounts, once we know which it is. The BHD of "Sdn Bhd" is no money. */
+export const dropSigns = (text: string) => text
+  // "kg  EUR/kg  EUR" is a line of column names above the weight and price, not a row of its own.
+  .replace(/^[^\S\n]*kg\s+\S{1,3}\/kg(?:[^\S\n]+\S{1,3})?[^\S\n]*\n(\s*\d+[.,]\d{3})(?=\s)/gim, "$1 kg")
+  .replace(BEFORE, "").replace(AFTER, "");
