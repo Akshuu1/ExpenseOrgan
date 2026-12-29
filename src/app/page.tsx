@@ -114,7 +114,7 @@ export default function Landing() {
               <h2 className={`${H2} mt-4`}>Your bills stay with you</h2>
             </div>
             <div className="space-y-3 sm:space-y-4 sm:text-lg">
-              <p>A bill can show your address, your medicines and your habits. So {BRAND} reads it on your device and keeps it there. No upload, no account, no tracking.</p>
+              <p>A bill can show your address, your medicines and your habits. So {BRAND} reads it on your device and keeps it there. No upload, no account, no ads.</p>
               <p>You can take everything out as a backup file, or delete it all, whenever you like.</p>
               <p><Link href="/privacy" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">Read the privacy page</Link></p>
             </div>

@@ -38,7 +38,7 @@ The build is a folder of plain files, so any static host works.
 4. **Item categories.** `src/lib/classifier.ts` compares each name with about 2,150 example names in `src/lib/category-examples.ts` (English, Hindi and Hinglish) and uses the category of the closest ones. Names that look like none of them stay in Miscellaneous. There is no model file: the index is built in the browser. A category you pick by hand is remembered for that item and that shop (`src/lib/learned.ts`), and beats both.
 5. **Checking.** Anything the rules are unsure of is marked. Nothing is saved until the user presses Save.
 6. **Saving.** Records and original files go into IndexedDB, the browser's own database. See `src/lib/store.ts`.
-7. **Security.** `vercel.json` sends a Content-Security-Policy: the browser itself blocks the app from sending anything to another site. PDFs are drawn as pictures, so nothing inside them can run.
+7. **Security.** `vercel.json` sends a Content-Security-Policy: the browser itself blocks the app from sending anything to another site. Page visits are counted by Vercel Web Analytics on our own address (`src/components/visits.tsx`): only the page name is sent, never a record. PDFs are drawn as pictures, so nothing inside them can run.
 8. **Working offline.** A service worker (`public/sw.js`) keeps a copy of the app, so it opens without internet. Each deploy gets its own copy, while the reading engines are kept until they really change. It also receives bills shared from other apps on Android.
 
 Two rules hold everywhere: money is stored as whole paise, so there are no rounding errors, and a date is stored as `YYYY-MM-DD` text, so it never shifts with the time zone.

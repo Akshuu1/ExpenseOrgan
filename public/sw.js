@@ -42,7 +42,7 @@ self.addEventListener("fetch", (e) => {
   if (url.origin !== location.origin) return;
   if (e.request.method === "POST" && url.pathname === `${BASE}share/`) return e.respondWith(receive(e.request));
   if (e.request.method !== "GET") return;
-  if (url.pathname === `${BASE}version.json`) return; // always asked fresh
+  if (url.pathname === `${BASE}version.json` || url.pathname.startsWith("/_vercel/")) return; // always asked fresh
   const engine = url.pathname.startsWith(`${BASE}vendor/`);
   const fixed = engine || url.pathname.startsWith(`${BASE}_next/static/`);
   const key = fixed ? e.request : url.origin + url.pathname; // one copy per page, whichever record it shows

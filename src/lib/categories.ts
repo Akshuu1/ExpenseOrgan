@@ -130,7 +130,7 @@ const BILL_RULES: [string, string, string][] = [
   ["food-dining/food-delivery", "Restaurant receipt", "swiggy|zomato"],
   ["food-dining/cafes", "Restaurant receipt", "cafe|coffee|starbucks"],
   ["food-dining/restaurants", "Restaurant receipt", "restaurant|kitchen|dhaba|bhavan|biryani|fssai.*table|table no|covers|dine in|dine-in|kot"],
-  ["health-personal-care/pharmacy", "Shopping receipt", "pharmacy|medical store|medicals|chemist|apollo|medplus|netmeds"],
+  ["health-personal-care/pharmacy", "Shopping receipt", "pharmacy|medical store|medicals|medicos?|medicose|druggist|chemists?|apollo|medplus|netmeds"],
   ["grocery-household/food-groceries", "Grocery bill", "supermarket|super market|hypermarket|mini mart|minimart|kirana|grocery|provision|dmart|d-mart|more retail|reliance fresh|bigbasket|blinkit|zepto|nature's basket|spencer"],
   ["home-furniture/decor", "Shopping receipt", "zara home|home centre|h&m home|chumbak"],
   ["shopping-fashion/clothing", "Shopping receipt", "zara|h&m|westside|zudio|pantaloons|lifestyle|myntra|garments|textiles|fashion|apparel|boutique"],

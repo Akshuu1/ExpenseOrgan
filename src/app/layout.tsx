@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Visits } from "@/components/visits";
 import { BRAND } from "@/lib/brand";
 import { SITE } from "@/lib/site";
 import "./globals.css";
@@ -16,7 +17,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en-IN">
-      <body>{children}</body>
+      <body>{children}<Visits /></body>
     </html>
   );
 }

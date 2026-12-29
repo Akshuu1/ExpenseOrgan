@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 const UPDATED = "30 December 2026"; // change this together with the text
 
-const RECEIVED = [["Your bills", 0], ["Your records", 0], ["Accounts", 0], ["Trackers", 0]] as const;
+const RECEIVED = [["Your bills", 0], ["Your records", 0], ["Accounts", 0], ["Cookies", 0]] as const;
 
 const PARTS: [string, ReactNode][] = [
   ["What is kept, and where", <>
@@ -21,7 +21,8 @@ const PARTS: [string, ReactNode][] = [
   </>],
   ["What reaches the internet", <>
     <p>Opening the app downloads its pages and reading tools from our host, Vercel. Like any website host, Vercel sees the technical details of that request: your IP address, your browser and the address of the page. A page address can hold a random record number, but never what the record says.</p>
-    <p>The app does not send your bills or records to us or to Vercel. There are no ads, no analytics and no cookies set by the app.</p>
+    <p>The app does not send your bills or records to us or to Vercel. There are no ads, and the app sets no cookies.</p>
+    <p>To know how many people use {BRAND}, Vercel counts page visits for us. A visit holds the name of the page, the site you came from, your country, and the kind of device and browser. It never holds a bill, a record or your name. We see only the totals, and Vercel’s count cannot follow a person from one day to the next. If “Do not track” or “Global Privacy Control” is on in your browser, your visits are not counted.</p>
   </>],
   ["Who can see your records", <>
     <p>Anyone who can open this browser on your device. {BRAND} has no password of its own, so use your screen lock, and do not use the app on a shared computer.</p>
