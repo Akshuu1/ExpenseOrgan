@@ -439,7 +439,7 @@ function betterInHindi(p: Piece, h?: { text: string; sure: number }): boolean {
   if (/[a-z]{4}/i.test(p.text) && p.sure >= Math.max(SURE, h.sure)) return false; // an English word, read well
   const letters = h.text.match(/[\u0900-\u0963\u0970-\u097f]/g)?.length ?? 0;
   if (joinReadings(p.text, h.text) !== h.text) return h.sure > 0.7;
-  if (h.sure < (p.sure < 0.8 && letters > 2 ? 0.8 : 0.9)) return false;
+  if (h.sure < (p.sure < 0.8 && letters > 2 ? 0.75 : 0.9)) return false;
   return letters > 1 || (/^\d+(?:[.,/-]\d+)*$/.test(h.text) && !/^\W*\d+(?:[.,/-]\d+)*\W*$/.test(p.text));
 }
 /** The Hindi reader is better at the word, the main one at the date beside it: "दिनांक ।4/1/2026" and "faion 14/11/2026". */
@@ -500,7 +500,11 @@ async function paddle(pages: (Blob | HTMLCanvasElement)[], progress: Progress, c
       }
       // On a Hindi bill the shop's name is the biggest print at the top, not simply the first line.
       const top = pieces.filter((p) => p.y < canvas.height * 0.35 && !/\d/.test(p.text) && p.text.length > 3).sort((a, b) => b.h - a.h);
-      if (!at && isHindi && top[0]?.h > (top[1]?.h ?? 0) * 1.2) shop = top[0].text;
+      if (!at && isHindi && top[0]?.h > (top[1]?.h ?? 0) * 1.2) {
+        // Its words may have been found one by one: "शिव", "मेडिकल", "स्टोर".
+        const [name] = top, middle = (p: Piece) => p.y + p.h / 2;
+        shop = pieces.filter((p) => p === name || (p.text && p.sure > 0.6 && p.h > name.h * 0.6 && Math.abs(middle(p) - middle(name)) < name.h * 0.4 && Math.min(Math.abs(p.x + p.w - name.x), Math.abs(name.x + name.w - p.x)) < name.h * 2)).sort((a, b) => a.x - b.x).map((p) => p.text).join(" ");
+      }
       // The rest goes to the models of all Indian scripts.
       const rest = unsure.filter((_, i) => !sure[i]);
       const script = chosen || (rest.length ? (await look(canvas)).language : ""); // one script on the page: no need to try all eight
