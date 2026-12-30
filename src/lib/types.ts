@@ -1,4 +1,4 @@
-// Every amount in Ownly is an integer number of paise (₹1 = 100), never a float.
+// Every amount in the app is an integer number of paise (₹1 = 100), never a float.
 
 export type TxType = "purchase" | "expense" | "refund" | "credit";
 export type PayStatus = "paid" | "partial" | "unpaid";

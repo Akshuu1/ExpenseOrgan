@@ -1,4 +1,4 @@
-# Ownly (working name)
+# KeepKaro
 
 **Everything you spend, purchase and own. Organised in one place.**
 

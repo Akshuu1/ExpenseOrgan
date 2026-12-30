@@ -70,7 +70,7 @@ export default function SettingsPage() {
       <Section card title="Backup">
         <p className="mb-4 max-w-[62ch]">Your records and bills live only in this browser. Clearing its data deletes them, so keep a backup file somewhere safe. It is not encrypted, so treat it like the bills themselves.</p>
         <div className="flex flex-wrap gap-2">
-          <Button look="main" disabled={busy} onClick={() => run(async () => { await download(await makeBackup(db), `ownly-backup-${today()}.json`); })}><Download size={18} aria-hidden />Download backup</Button>
+          <Button look="main" disabled={busy} onClick={() => run(async () => { await download(await makeBackup(db), `keepkaro-backup-${today()}.json`); })}><Download size={18} aria-hidden />Download backup</Button>
           <label className="btn btn-line cursor-pointer focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-blue"><Upload size={18} aria-hidden />Restore a backup
             <input type="file" accept=".json,application/json" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void run(async () => { setError(""); try { say(`Restored ${await restoreBackup(f)} records`); } catch (x) { setError(x instanceof Error ? x.message : "That backup could not be restored."); } }); }} />
           </label>

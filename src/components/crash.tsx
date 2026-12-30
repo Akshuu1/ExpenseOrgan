@@ -18,7 +18,7 @@ export function Crash() {
         <Button look="main" onClick={() => location.reload()}>Reload</Button>
         {/* eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load on purpose: the app itself has just failed */}
         <Button onClick={() => { location.href = `${BASE}/home/`; }}>Go to Home</Button>
-        {db.ready && !db.error && <Button disabled={busy} onClick={() => run(async () => { await download(await makeBackup(db), `ownly-backup-${today()}.json`); })}>Download backup</Button>}
+        {db.ready && !db.error && <Button disabled={busy} onClick={() => run(async () => { await download(await makeBackup(db), `keepkaro-backup-${today()}.json`); })}>Download backup</Button>}
       </div>
     </div>
   );

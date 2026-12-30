@@ -52,7 +52,7 @@ function fold(line: string): string {
   return out;
 }
 
-/** A calendar file, so the phone's own calendar gives the alert even when Ownly is closed. */
+/** A calendar file, so the phone's own calendar gives the alert even when the app is closed. */
 export function toCalendar(rs: Reminder[]): string {
   const stamp = new Date().toISOString().replace(/[-:]|\.\d+/g, "");
   const events = rs.flatMap((r) => [
@@ -66,5 +66,5 @@ export function toCalendar(rs: Reminder[]): string {
     ...[...new Set(r.leads)].flatMap((d) => ["BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${esc(r.title)}`, d === 0 ? "TRIGGER:PT9H" : `TRIGGER:-P${d - 1}DT15H`, "END:VALARM"]),
     "END:VEVENT",
   ]);
-  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Ownly//EN", ...events, "END:VCALENDAR"].map(fold).join("\r\n") + "\r\n";
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//KeepKaro//EN", ...events, "END:VCALENDAR"].map(fold).join("\r\n") + "\r\n";
 }
