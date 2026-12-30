@@ -4,7 +4,7 @@ import { BASE } from "./brand";
 import { INDIAN, readNames, readUnsure } from "./names";
 import { modelWith } from "./training";
 import { fixLabels, mendReading, topicOf } from "./spelling";
-import { cutOut, isUpsideDown, type Piece, type Reading, readHindi, readPieces, rowsOf } from "./paddle";
+import { cutOut, isUpsideDown, lookCloser, type Piece, type Reading, readHindi, readPieces, rowsOf } from "./paddle";
 import { findDate, parseBill, type TotalModel, trust } from "./parse";
 import type { Extraction } from "./types";
 import { billWords, LANGUAGES, looksEnglish } from "./words";
@@ -15,7 +15,7 @@ export const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp,image/hei
 export const MAX_MB = 15;
 
 /** Raise this whenever reading gets better, so bills read by an older version are offered a new reading. */
-const READER = 16;
+const READER = 17;
 export const isOldReading = (x: Extraction | null) => !!x && (x.reader ?? 1) < READER;
 
 /** Check the first bytes, not the file name: a renamed file does not get through. */
@@ -506,7 +506,7 @@ function joinReadings(main: string, hindi: string): string {
 }
 
 async function paddle(pages: (Blob | HTMLCanvasElement)[], progress: Progress, chosen: string): Promise<{ x: Extraction; sure: number }> {
-  const texts: string[] = [];
+  const seen: { canvas: HTMLCanvasElement; pieces: Piece[] }[] = [];
   const doubtful: string[] = [];
   const maybe: Record<string, string[]> = {};
   let weight = 0, sureness = 0, unread = false, shop = "";
@@ -590,9 +590,26 @@ async function paddle(pages: (Blob | HTMLCanvasElement)[], progress: Progress, c
     unread ||= pieces.some((p) => !p.text && p.w > p.h * 1.5);
     // A smudge often looks like some Chinese character. Without this, one of them turns a German bill Chinese.
     for (const p of pieces) p.text = p.text.replace(/[\u3040-\u30ff\u3400-\u9fff\u0900-\u0d7f]+/g, (c) => (p.sure < 0.75 || (c.length > 6 && new Set(c).size < c.length / 3) ? "" : c)).trim();
-    texts.push(rowsOf(pieces.filter((p) => p.text && (p.sure >= NOISE || /\d/.test(p.text)))).map((r) => fixLabels(r.text)).join("\n"));
+    seen.push({ canvas, pieces });
   }
-  const x = parseBill(texts.join("\n"), "ocr", chosen, model);
+  const parse = () => parseBill(seen.map(({ pieces }) => rowsOf(pieces.filter((p) => p.text && (p.sure >= NOISE || /\d/.test(p.text)))).map((r) => fixLabels(r.text)).join("\n")).join("\n"), "ocr", chosen, model);
+  let x = parse();
+  // The shop and the things bought are worth a closer look where the print was small: "Wireles3 hit" is "Wireless 3 White".
+  const named = [x.merchant, ...x.items.map((i) => i.description)].map((n) => n.toLowerCase());
+  const small = seen.flatMap(({ canvas, pieces }) => pieces.filter((p) => p.sure < SURE && /[a-z]{3}/i.test(p.text) && !/[\u0900-\u0d7f]/.test(p.text) && named.some((n) => n && (n.includes(p.text.toLowerCase()) || (n.length > 5 && p.text.toLowerCase().includes(n))))).map((p) => ({ canvas, p }))).slice(0, 8);
+  if (small.length) progress("Looking closer at the small print");
+  let closer = false;
+  for (const { canvas, p } of small) {
+    const again = await lookCloser(canvas, p).catch(() => null);
+    if (!again || again.sure < SURE || again.sure < p.sure + 0.05) continue;
+    for (let i = doubtful.indexOf(p.text); i >= 0; i = doubtful.indexOf(p.text)) doubtful.splice(i, 1);
+    [p.text, p.sure, closer] = [again.text, again.sure, true];
+  }
+  if (closer) {
+    // Whatever the new letters do to the sums, a total or a row that was right must not be lost for a nicer name.
+    const better = parse();
+    if (trust(better) >= trust(x) && better.total === x.total && better.items.length === x.items.length) x = better;
+  }
   if (Object.keys(maybe).length) x.maybe = maybe;
   if (shop) Object.assign(x, { merchant: shop, certainty: { ...x.certainty, merchant: "guess" } });
   // At the top stands a shop, whatever name it carries. When the words around it are clear and the picture allows one

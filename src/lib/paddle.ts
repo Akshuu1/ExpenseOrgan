@@ -286,6 +286,26 @@ export async function readPieces(source: HTMLCanvasElement, progress: (stage: "l
   return { pieces: out, sideways: false };
 }
 
+/** How much of two readings is the same, from 0 to 1, by their pairs of letters. */
+function alike(a: string, b: string): number {
+  const pairs = (s: string) => { const t = s.toLowerCase().replace(/[^\p{L}\d]/gu, ""); return new Set(Array.from({ length: Math.max(0, t.length - 1) }, (_, i) => t.slice(i, i + 2))); };
+  const [x, y] = [pairs(a), pairs(b)];
+  return (2 * [...x].filter((q) => y.has(q)).length) / Math.max(1, x.size + y.size);
+}
+
+/**
+ * A second look at one line of small print, from close up. On the whole page its letters are a few dots high, so the box
+ * around them can miss the edges or run two words together. Cut out and enlarged, the same print is found and read anew.
+ */
+export async function lookCloser(source: HTMLCanvasElement, p: Piece): Promise<{ text: string; sure: number }> {
+  const strip = cutOut(source, { ...p, w: p.w + p.h * 4, h: p.h * 3 }, 144), by = 48 / p.h;
+  const near = (await readPieces(strip, () => {})).pieces.filter((q) => q.text && q.sure >= 0.5 && Math.abs(q.x - strip.width / 2) < (p.w / 2 + p.h) * by);
+  // The lines above and below are in the picture too: take the one that says nearly the same.
+  const best = rowsOf(near).map((r) => { const line = [...r.pieces].sort((a, b) => a.x - b.x), text = line.map((q) => q.text).join(" "); return { line, text, same: alike(p.text, text) }; }).sort((a, b) => b.same - a.same)[0];
+  if (!best || best.same < 0.5) return { text: "", sure: 0 };
+  return { text: best.text, sure: best.line.reduce((a, q) => a + q.sure * q.w, 0) / best.line.reduce((a, q) => a + q.w, 0) };
+}
+
 export type Row = { text: string; pieces: Piece[]; at: number[] };
 
 /** Put the pieces back into printed lines, left to right, with gaps where the paper has them. */
