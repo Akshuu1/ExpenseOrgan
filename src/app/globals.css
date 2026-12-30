@@ -140,7 +140,7 @@
 #main .rows { overflow: hidden; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--paper); box-shadow: 0 10px 24px -18px var(--lift), 0 1px 2px var(--lift); }
 #main .rows:empty { display: none; }
 #main .rows > * { padding-inline: 1rem; }
-#main .rows > li:has(> a:only-child) { padding-inline: 0.5rem; }
+#main .rows > li:has(> a:only-child, > button:only-child) { padding-inline: 0.5rem; }
 #main .rows.overflow-auto { overflow: auto; }
 #main .panel .rows { margin-inline: -1rem; border: 0; border-radius: 0; background: none; box-shadow: none; }
 

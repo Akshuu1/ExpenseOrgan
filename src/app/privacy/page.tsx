@@ -37,7 +37,7 @@ const PARTS: [string, ReactNode][] = [
 
 export default function Privacy() {
   return (
-    <div className="min-h-dvh overflow-x-clip bg-canvas [--logo-line:var(--canvas)]">
+    <div className="min-h-dvh overflow-x-clip bg-canvas">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-8 sm:py-5">
         <Link href="/" aria-label={`${BRAND}, front page`} className="flex min-h-11 items-center rounded-lg text-blue dark:text-ink"><Logo /></Link>
         <Link href="/home" className="btn btn-soft">Open app</Link>

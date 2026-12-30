@@ -1,11 +1,13 @@
 "use client";
-import { Download, Trash2, Upload } from "lucide-react";
+import { Download, Smartphone, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button, Dialog, Notice, Page, Pick, say, Section, Text, useBusy } from "@/components/ui";
 import { Appearance } from "@/components/appearance";
+import { useInstall } from "@/components/install";
 import { Learning } from "@/components/learning";
 import { makeBackup, restoreBackup } from "@/lib/backup";
+import { BRAND } from "@/lib/brand";
 import { today } from "@/lib/dates";
 import { download } from "@/lib/files";
 import { CURRENCY_CHOICES } from "@/lib/money";
@@ -38,6 +40,7 @@ export default function SettingsPage() {
 
   useEffect(() => { navigator.storage?.persisted?.().then(setSafe).catch(() => {}); }, []);
 
+  const install = useInstall();
   const addCat = () => run(async () => {
     const n = cat.name.trim();
     if (!n) return say("Type a name for the category first.");
@@ -66,6 +69,12 @@ export default function SettingsPage() {
       </Section>
 
       <Appearance />
+
+      {install.way !== "installed" && <Section card title="On your phone">
+        <p className="mb-4 max-w-[62ch]">{BRAND} opens from your home screen like any other app, and works without internet.</p>
+        <Button onClick={install.start}><Smartphone size={18} aria-hidden />Install the app</Button>
+        {install.guide}
+      </Section>}
 
       <Section card title="Backup">
         <p className="mb-4 max-w-[62ch]">Your records and bills live only in this browser. Clearing its data deletes them, so keep a backup file somewhere safe. It is not encrypted, so treat it like the bills themselves.</p>

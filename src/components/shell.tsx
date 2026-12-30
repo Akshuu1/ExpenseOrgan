@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { BASE, BRAND } from "@/lib/brand";
+import "@/lib/install"; // listens for the browser's install offer from the first page on
 import { useDB } from "@/lib/store";
 import { cx, Notice, Toaster } from "./ui";
 
@@ -19,7 +20,11 @@ const NAV = [
 export function Logo({ className }: { className?: string }) {
   return (
     <span className={cx("inline-flex items-center gap-2 text-2xl leading-none font-extrabold tracking-tight [font-stretch:118%]", className)}>
-      <svg viewBox="0 0 28 40" className="h-7 w-auto" aria-hidden><path d="M0 0h28v40l-4.7-4-4.6 4-4.7-4-4.7 4-4.6-4L0 40z" fill="currentColor" /><path d="M6 10h16M6 18h16M6 26h9" stroke="var(--logo-line, var(--field))" strokeWidth="3.5" strokeLinecap="round" /></svg>
+      {/* A bill kept in a pocket. The tick is cut out, so it shows whatever is behind the logo. */}
+      <svg viewBox="0 0 40 42" className="h-[1.3em] w-auto" aria-hidden>
+        <path d="M8 0h24v20H8z" fill="#ffdf4f" /><path d="M13.5 7h13M13.5 13h8" stroke="#14152b" strokeWidth="3" strokeLinecap="round" />
+        <path fillRule="evenodd" d="M0 18h40v13a11 11 0 0 1-11 11H11A11 11 0 0 1 0 31zM14.1 28.6a2.2 2.2 0 0 0-3.1 3.1l5.4 5.4a2.2 2.2 0 0 0 3.1 0l10-10.2a2.2 2.2 0 0 0-3.1-3.1L18 32.4z" fill="currentColor" />
+      </svg>
       {BRAND}
     </span>
   );
@@ -51,7 +56,7 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [path]);
 
   return (
-    <div className="min-h-dvh bg-canvas [--logo-line:var(--paper)] lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
+    <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-paper focus:px-4 focus:py-3">Skip to content</a>
 
       <aside className="sticky top-0 hidden h-dvh flex-col overflow-y-auto border-r border-line bg-paper p-4 lg:flex">

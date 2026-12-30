@@ -160,6 +160,7 @@ export type Settings = {
   currency: string;
   onboarded: boolean;
   learning?: boolean; // false: do not learn from my bills
+  stepsHidden?: boolean; // the "Try next" list on Home was put away
 };
 
 export type Field = "merchant" | "date" | "total" | "invoiceNo" | "tax" | "discount" | "dueDate";

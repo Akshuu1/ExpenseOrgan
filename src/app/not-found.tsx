@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Page not found" };
 
 export default function NotFound() {
   return (
-    <div className="flex min-h-dvh flex-col overflow-x-clip bg-canvas [--logo-line:var(--canvas)]">
+    <div className="flex min-h-dvh flex-col overflow-x-clip bg-canvas">
       <header className="mx-auto w-full max-w-6xl px-4 py-5 sm:px-8"><span className="text-blue dark:text-ink"><Logo /></span></header>
       <main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-4 pb-16 sm:px-8 lg:grid-cols-2">
         <div>

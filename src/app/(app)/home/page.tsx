@@ -1,10 +1,11 @@
 "use client";
-import { PenLine, Refrigerator, ScanLine, TrendingDown, TrendingUp } from "lucide-react";
+import { CheckCircle2, PenLine, Refrigerator, ScanLine, TrendingDown, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ProductArt } from "@/components/art";
 import { categoryLook } from "@/components/category-badge";
 import { RunningTotal } from "@/components/charts";
+import { FirstSteps } from "@/components/first-steps";
 import { ProductPhoto } from "@/components/product-photo";
 import { BillRow, ReminderCard, ReminderRow } from "@/components/lists";
 import { Button, LinkButton, Page, Pick, Roll, say, Section, Tabs, Text, useBusy } from "@/components/ui";
@@ -44,6 +45,7 @@ export default function Home() {
   const reach = [today(), ...rows.map((t) => t.date)].sort().at(-1)!;
   const until = points.filter((p) => p.key <= reach).length;
   const recent = [...db.transactions].sort(newestFirst).slice(0, 9);
+  const fresh = !db.transactions.length && !db.products.length && !db.recurring.length;
   const guarded = db.warranties.filter((w) => ["active", "expiring"].includes(warrantyStatus(w, db.claims))).length;
 
   return (
@@ -75,13 +77,13 @@ export default function Home() {
         </nav>
       </div>
 
-      <section className="mt-9">
+      {fresh ? <FirstSteps className="mt-9" /> : due.length > 0 ? <section className="mt-9">
         <div className="mb-2 flex min-h-11 items-center justify-between gap-4">
-          <h2 className="flex items-center gap-2.5 text-xl">{due.length ? "Needs attention" : "All clear"}{due.length > 0 && <span className="num grid h-7 min-w-7 place-items-center rounded-full bg-ink px-2 text-sm text-paper">{due.length}</span>}</h2>
+          <h2 className="flex items-center gap-2.5 text-xl">Needs attention<span className="num grid h-7 min-w-7 place-items-center rounded-full bg-ink px-2 text-sm text-paper">{due.length}</span></h2>
           <Link className="link inline-flex min-h-11 items-center" href="/recurring">{due.length > 5 ? `See all ${due.length}` : "Recurring bills"}</Link>
         </div>
-        {due.length ? <ul className="quiet-scroll -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 py-1 sm:mx-0 sm:grid sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] sm:overflow-visible sm:px-0">{due.slice(0, 5).map((r) => <li key={r.id} className="w-44 shrink-0 snap-start sm:w-auto"><ReminderCard r={r} currency={me.currency} /></li>)}</ul> : <p className="text-soft">Nothing is due and no warranty is about to end.</p>}
-      </section>
+        <ul className="quiet-scroll -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 py-1 sm:mx-0 sm:grid sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] sm:overflow-visible sm:px-0">{due.slice(0, 5).map((r) => <li key={r.id} className="w-44 shrink-0 snap-start sm:w-auto"><ReminderCard r={r} currency={me.currency} /></li>)}</ul>
+      </section> : <p className="mt-9 flex items-center gap-3 rounded-2xl bg-mint px-5 py-3.5 text-on-mint"><CheckCircle2 size={22} aria-hidden className="shrink-0" /><span><b>All clear.</b> Nothing is due and no warranty is about to end.</span></p>}
 
       {tiles.length > 0 && (
         <Section title="Where it went" action={<Link className="link" href="/reports">Reports</Link>}>
@@ -100,20 +102,21 @@ export default function Home() {
         </Section>
       )}
 
-      <div className="mt-9 grid grid-cols-[minmax(0,1fr)] gap-x-5 gap-y-9 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <Section title="Latest records" action={<Link className="link" href="/transactions">See all</Link>}>
-          {recent.length ? <div className="rows">{recent.map((t) => <BillRow key={t.id} t={t} />)}</div> : <p className="text-soft">Your first record will show here. <Link className="link" href="/add">Add one</Link></p>}
-        </Section>
-        <div className="space-y-9">
-          <Section title="Coming up" action={<Link className="link" href="/recurring">Recurring bills</Link>}>
-            {later.length ? <div className="rows">{later.map((r) => <ReminderRow key={r.id} r={r} currency={me.currency} />)}</div> : <p className="text-soft">Add rent, internet or subscriptions and they show up here before they are due.</p>}
-          </Section>
-          <Section className="!mt-0" title="Things you own" action={<Link className="link" href="/products">Products</Link>}>
-            {db.products.length ? <ul className="grid grid-cols-2 gap-3">{[...db.products].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.purchaseDate.localeCompare(a.purchaseDate)).slice(0, 4).map((p) => <li key={p.id}><Link className="group block" href={`/products/view?id=${p.id}`}><ProductPhoto product={p} className="aspect-[4/3] rounded-3xl" /><b className="mt-2 block truncate px-1 group-hover:underline">{p.name}</b>{p.price > 0 && <span className="num block px-1 text-soft">{money(p.price, currencyOf(db, p))}</span>}</Link></li>)}</ul> : <p className="text-soft">Track a fridge, phone or bike to keep its warranty and repairs together.</p>}
+      {!fresh && <div className={`mt-9 grid grid-cols-[minmax(0,1fr)] gap-x-5 gap-y-9 ${recent.length ? "lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:has-[>div:empty]:grid-cols-1" : ""}`}>
+        {recent.length > 0 && <Section title="Latest records" action={<Link className="link" href="/transactions">See all</Link>}>
+          <div className="rows">{recent.map((t) => <BillRow key={t.id} t={t} />)}</div>
+        </Section>}
+        <div className="space-y-9 empty:hidden">
+          {later.length > 0 && <Section title="Coming up" action={<Link className="link" href="/recurring">Recurring bills</Link>}>
+            <div className="rows">{later.map((r) => <ReminderRow key={r.id} r={r} currency={me.currency} />)}</div>
+          </Section>}
+          {db.products.length > 0 && <Section className="!mt-0" title="Things you own" action={<Link className="link" href="/products">Products</Link>}>
+            <ul className="grid grid-cols-2 gap-3">{[...db.products].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.purchaseDate.localeCompare(a.purchaseDate)).slice(0, 4).map((p) => <li key={p.id}><Link className="group block" href={`/products/view?id=${p.id}`}><ProductPhoto product={p} className="aspect-[4/3] rounded-3xl" /><b className="mt-2 block truncate px-1 group-hover:underline">{p.name}</b>{p.price > 0 && <span className="num block px-1 text-soft">{money(p.price, currencyOf(db, p))}</span>}</Link></li>)}</ul>
             {guarded > 0 && <p className="mt-3 text-soft">{guarded} {guarded === 1 ? "warranty" : "warranties"} still running.</p>}
-          </Section>
+          </Section>}
+          <FirstSteps />
         </div>
-      </div>
+      </div>}
     </Page>
   );
 }

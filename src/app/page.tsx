@@ -26,7 +26,7 @@ const H2 = "text-[2rem] leading-[1.1] sm:text-5xl";
 
 export default function Landing() {
   return (
-    <div className="overflow-x-clip bg-canvas [--logo-line:var(--canvas)]">
+    <div className="overflow-x-clip bg-canvas">
       <header className={`${WRAP} flex items-center justify-between py-3 sm:py-5`}>
         <span className="text-blue dark:text-ink"><Logo /></span>
         <Link href="/home" className="btn btn-soft">Open app</Link>
