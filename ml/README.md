@@ -54,7 +54,7 @@ When the model says it is at least 90% sure, which it is on 80% of the test bill
     node ml/train.mjs --test    # also open the test part
     node ml/train.mjs --save    # and write src/lib/total-model.json for the app
 
-**Real Indian bills.** The 397 from ReceiptBench are cab, bus, train and flight tickets, tolls, fuel and food. The app now finds the right total on 372 (94%), up from 333. Only 34 of them are in the test part (28 right). Most were saved from an app or a mail, and few are paper from a small shop.
+**Real Indian bills.** The 397 from ReceiptBench are cab, bus, train and flight tickets, tolls, fuel and food. The app now finds the right total on 373 (94%), up from 333. Only 34 of them are in the test part (28 right). Most were saved from an app or a mail, and few are paper from a small shop.
 
 Item rows were checked on 134 photos of real medical wholesale invoices from Surat ([rajdeepsingh67/indian-pharmacy-invoices](https://huggingface.co/datasets/rajdeepsingh67/indian-pharmacy-invoices), CC BY 4.0). Of 257 medicines, 207 now come out with the right name and amount, up from 101. The rules were written while looking at these invoices, and all went to one buyer, so another shop's may do worse. They have no written-down totals, so they are not in the training data.
 

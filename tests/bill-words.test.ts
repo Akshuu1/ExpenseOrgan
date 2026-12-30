@@ -124,6 +124,14 @@ describe("money off", () => {
     expect(total("SkyTrip\nCheck-in: 15 kgs (1 piece only) per adult\nYou have paid INR 5000  You saved INR 349\nDIGI YATRA")).toBe(5000);
     expect(total("Agency\nG.Amt 707.10 Ds.Amt 14.14 CGST Amt 41.58 SGST Amt 41.58 IGST Amt 0.00 Net Amt. 776.00")).toBe(776);
   });
+  it("does not buy the landmark or the platform on a bus ticket", () => {
+    const x = parseBill("redBus Ticket\nTicket Number: TU64800339\nTravels\nStar Travels\nTicket Price\nRs. 945.0\n(inclusive of GST)\nBoarding Point\nDelhi\nLandmark: Isbt Gate Platform No 5 And 6\nPlatform no 5 and 6, Near metro station gate no 7", "ocr", "", modelWith());
+    expect([x.total, x.items]).toEqual([94500, []]);
+  });
+  it("does not sell the passengers of a ticket, only its charges", () => {
+    const x = parseBill("IRCTC Electronic Reservation Slip\nPNR No: 6457830177    Train No: 18616\nPassenger Name    Age    Seat No\nASHWINI M    24    B2 11\nHARSHA K    23    B2 12\nTicket Fare    960.00\nConvenience Fee (Incl. of GST)    35.40\nTotal Fare    995.40", "ocr", "", modelWith());
+    expect([x.total, x.items.map((i) => [i.description, i.total])]).toEqual([99540, [["Ticket Fare", 96000], ["Convenience Fee (Incl. of GST)", 3540]]]);
+  });
   it("still sells things whose name sounds like an offer", () => {
     expect(full("Item    Qty    Rate    Amount\nSale Banner    1    250.00    250.00\nMembership Card    1    100.00    100.00\nTotal    350.00")).toMatchObject({ total: 350, off: 0, items: [["Sale Banner", 1, 250], ["Membership Card", 1, 100]] });
   });

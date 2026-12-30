@@ -746,6 +746,9 @@ const isThing = (s: string) => ownWords(s).length > 0 || (/\S\s+(?:cards?|books?
 /** A word standing where the shop's name or the thing's name was, so that no rule takes it for a label. */
 const OWN_LINE = /\b(?:cash|change|tax\w*|[csi]?gst|vat|total|amount|loyalty|points|redeem\w*|redemption|payment|paid|card|upi|tender\w*|balance|round\w*)\b/i;
 const PLAIN = "Qwvzq";
+/** What a bus, train or flight ticket or a toll slip talks about. Two of these, and it is one. */
+const JOURNEY = [/\bpnr\b/i, /\bpassengers?\b|\btravell?ers?\b/i, /\bboarding\b|\bdropping point|\bdeparture\b|\barrival\b/i, /\bseat\s*(?:no|number|type|s\b)/i, /\b(?:train|bus|flight|coach)\s*(?:no|number|name|type|operator)\b/i, /\bredbus\b|\birctc\b|electronic reservation slip/i, /\bjourney\b/i, /\btoll\b/i, /\blane\b|\bbooth\b|\bplaza\b/i, /\bveh(?:icle)?\.?\s*(?:no|class|type|reg)/i];
+const CHARGE = /\b(?:fares?|fees?|charges?|insurance|meals?|baggage|tax(?:es)?|[csi]?gst|cess|levy|tolls?|add-?ons?|commissions?|pass|journey|surcharge|donation|protection|assurance|upgrade|tickets?)\b/i;
 /** "(inclusive of GST)" says what a price holds. It is not the tax itself. */
 const INCLUDED = /\binclu(?:sive|ded|ding|des)\b|\bincl\b/i;
 /** Stands for a space inside a name, so that "Dolo 650" cannot be cut into a name and a number. */
@@ -1193,7 +1196,7 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
       // "Cash", "Change: Cash", "Tax Type", "Loyalty Points Redeemed": the bill speaking about itself, not a thing.
       if (/^\W*(?:\p{L}+\s+){0,2}(?:total|amt ?due|amount|balance|due|(?:vat|gst) ?inc\w*)\W*$/iu.test(it.description) && !FEE.test(it.description) && !TAX_ROW.test(l)) continue;
       // "Near metro station gate no 7", "Ticket No 633", "Ticket Price": a number of something, or the total itself.
-      if (it.qty === 1 && /\b(?:gate|platform|ticket|seat|lane|plot|shop|house|flat|phone|mobile)\s*(?:no|number)\b[\W\d]*$|^\W*ticket price\W*$/i.test(it.description)) continue;
+      if (it.qty === 1 && /\b(?:gate|platform|ticket|seat|lane|plot|shop|house|flat|phone|mobile)\s*(?:no|number)\b[\W\d]*$|^\W*(?:ticket price\W*$|landmark\b)|\b(?:platform|gate) no\b|\s(?:no|id)\.?\s*(?::[\s\d-]*)?$/i.test(it.description)) continue;
       if (OWN_LINE.test(it.description) && !TAX_ROW.test(l) && !FEE.test(it.description) && !isThing(it.description)) continue;
       items.push({ ...it, ...kind });
     }
@@ -1283,6 +1286,13 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
   if (tax === rowTax) for (const i of taxRows) items.splice(items.indexOf(i), 1);
   // These helped to find the total, but nobody bought a "Total Qty".
   for (const i of [...items]) if (SUMMING_UP.test(i.description)) items.splice(items.indexOf(i), 1);
+  // A ticket names people, ages, seats and platforms: "Ashwini M.  24". Only its charges are rows, and only when they
+  // lead to what was paid. Otherwise the total alone says it all.
+  if (items.length && JOURNEY.filter((re) => re.test(english)).length > 1) {
+    for (const i of [...items]) if (!CHARGE.test(i.description) || /\d\s*%\s*(?:refund|of total)|\bif the\b/i.test(i.description)) items.splice(items.indexOf(i), 1);
+    const sum = items.reduce((a, i) => a + i.total, 0);
+    if (total && ![sum, sum - discount, sum + tax, sum - discount + tax].some((n) => Math.abs(n + roundOff - total) <= 100)) items.length = 0;
+  }
   const itemSum = items.reduce((a, i) => a + i.total, 0);
   const near = (a: number, b: number) => Math.abs(a - b) <= 100; // within ₹1, for rounding
   const adds = (t: number) =>
