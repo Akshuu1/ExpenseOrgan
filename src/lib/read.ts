@@ -4,7 +4,7 @@ import { BASE } from "./brand";
 import { INDIAN, readNames, readUnsure } from "./names";
 import { modelWith } from "./training";
 import { fixLabels, mendReading, topicOf } from "./spelling";
-import { cutOut, type Piece, type Reading, readHindi, readPieces, rowsOf } from "./paddle";
+import { cutOut, isUpsideDown, type Piece, type Reading, readHindi, readPieces, rowsOf } from "./paddle";
 import { findDate, parseBill, type TotalModel, trust } from "./parse";
 import type { Extraction } from "./types";
 import { billWords, LANGUAGES, looksEnglish } from "./words";
@@ -15,7 +15,7 @@ export const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp,image/hei
 export const MAX_MB = 15;
 
 /** Raise this whenever reading gets better, so bills read by an older version are offered a new reading. */
-const READER = 15;
+const READER = 16;
 export const isOldReading = (x: Extraction | null) => !!x && (x.reader ?? 1) < READER;
 
 /** Check the first bytes, not the file name: a renamed file does not get through. */
@@ -525,13 +525,12 @@ async function paddle(pages: (Blob | HTMLCanvasElement)[], progress: Progress, c
     let { pieces, sideways } = await read(canvas);
     if (sideways || (pieces.length > 3 && score(pieces) < 0.75)) {
       progress("Checking which way up it is");
-      const found = (await look(canvas)).degrees;
-      for (const t of sideways ? [...new Set([found % 180 ? found : 90, 90, 270])] : found ? [found] : []) {
-        const turned = turn(canvas, t);
+      // A page on its side was turned to the left or to the right: turn it one way, and see if it is on its head.
+      const side = sideways ? 90 : 0, over = await isUpsideDown(sideways ? turn(canvas, 90) : canvas);
+      if (side || over) {
+        const turned = turn(canvas, side + (over ? 180 : 0));
         const again = await read(turned);
-        if (again.sideways || score(again.pieces) <= score(pieces)) continue;
-        [canvas, pieces, sideways] = [turned, again.pieces, false];
-        if (score(pieces) > 0.85) break;
+        if (!again.sideways && score(again.pieces) > score(pieces)) [canvas, pieces, sideways] = [turned, again.pieces, false];
       }
     }
     weight += pieces.reduce((a, p) => a + p.w, 0);

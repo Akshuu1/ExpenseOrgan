@@ -161,6 +161,10 @@ function findMerchant(lines: string[], raw: string[]): { value: string; how: Cer
     const under = col < 0 ? "" : tidy(raw[i + 1]?.split(/\s{2,}/)[col] ?? "");
     if (hasWord(under)) return { value: nameCase(under), how: "labelled" };
     if (col >= 0) continue;
+    // "Infiniti Retail Limited Trading as" and under it "CROMA": the second is the name people know.
+    const alias = i < 6 ? raw[i].match(/\b(?:t[re]ading a[se]|t\/a|d\/b\/a|doing business as)\b\W*(.*)$/i) : null;
+    const brand = alias && tidy(hasWord(alias[1]) ? alias[1] : raw[i + 1] ?? "");
+    if (brand && hasWord(brand) && !META.test(brand) && !GENERIC.test(brand)) return { value: nameCase(brand), how: "labelled" };
     if (/^\W*paid to\W*$/i.test(l) && hasWord(raw[i + 1] ?? "")) return { value: nameCase(tidy(raw[i + 1])), how: "labelled" };
     const m = l.match(/(?:sold by|seller|merchant|billed by|^\W*(?:restaurant|store|shop|hotel|hospital|pharmacy)(?: name)?)\s*[:\-]\s*(?=\p{L})(.+)/iu);
     if (m && /[a-z]{3}/i.test(m[1])) return { value: nameCase(tidy(m[1])), how: "labelled" };
@@ -686,11 +690,12 @@ function withoutCode(line: string, header: string): string {
 }
 
 /** Words that bills use for themselves. "Total Care Shampoo" and "The Date Factory" have other words beside them. */
-const BILL_WORDS = new Set("total totals sub subtotal grand net nett gross final amount amt bill bills billed invoice inv receipt value payable due dues paid pay cash card credit debit upi visa master mastercard rupay amex gpay phonepe paytm wallet cheque tax taxes taxable gst cgst sgst igst utgst cess vat service services discount disc coupon promo concession rebate less round rounded rounding off adj adjustment change balance returned return refund received tender tendered payment item items qty quantity rate price mrp num number nos the and for incl including inclusive excl excluding exclusive inr rupees only sale sales charge charges fee fees delivery shipping handling freight packing packaging platform convenience order date dated time cashier customer name phone mobile mob tel email fssai gstin pan cin address food beverage beverages saving savings saved you your this all before after with without words points loyalty reward summary details advance deposit token table counter terminal batch approval code auth ref reference trans transaction txn merchant bank account our store copy thank thanks visit again welcome please come original duplicate memo voucher period consumer page terms conditions special extra additional flat trade scheme spl cumulative festival member".split(" "));
+const BILL_WORDS = new Set("total totals sub subtotal grand net nett gross final amount amt bill bills billed invoice inv receipt value payable due dues paid pay cash card credit debit upi visa master mastercard rupay amex gpay phonepe paytm wallet cheque tax taxes taxable gst cgst sgst igst utgst cess vat service services discount disc coupon promo concession rebate less round rounded rounding off adj adjustment change balance returned return refund received tender tendered payment item items qty quantity rate price mrp num number nos the and for incl including inclusive excl excluding exclusive inr rupees only sale sales charge charges fee fees delivery shipping handling freight packing packaging platform convenience order date dated time cashier customer name phone mobile mob tel email fssai gstin pan cin address food beverage beverages saving savings saved you your this all before after with without words points loyalty reward redeemed redemption redeem type taxtype taxcode code codes rate summary details advance deposit token table counter terminal batch approval code auth ref reference trans transaction txn merchant bank account our store copy thank thanks visit again welcome please come original duplicate memo voucher period consumer page terms conditions special extra additional flat trade scheme spl cumulative festival member".split(" "));
 const ownWords = (s: string) => (s.match(/[\p{L}\p{M}]{3,}/gu) ?? []).filter((w) => !BILL_WORDS.has(w.toLowerCase()) && !/^(?:exc|inc|amoun|tota|disco|roundin)$/i.test(w));
 /** Whether a line that holds a word of the bill can still be a thing: "Total Care Shampoo", or only "Thank You Card". */
 const isThing = (s: string) => ownWords(s).length > 0 || (/\S\s+(?:cards?|books?|table|box|service)$/i.test(s.replace(/\s[x×]\s?\d+\s*$/i, "").trim()) && !/\b(?:credit|debit|visa|master|rupay|amex|cash|upi|by|your|paid|total|item|token)\b/i.test(s));
 /** A word standing where the shop's name or the thing's name was, so that no rule takes it for a label. */
+const OWN_LINE = /\b(?:cash|change|tax\w*|[csi]?gst|vat|total|amount|loyalty|points|redeem\w*|redemption|payment|paid|card|upi|tender\w*|balance|round\w*)\b/i;
 const PLAIN = "Qwvzq";
 /** Stands for a space inside a name, so that "Dolo 650" cannot be cut into a name and a number. */
 const GLUE = "\ue000";
@@ -795,6 +800,23 @@ function markNames(lines: string[], own: string[], trustNames: boolean, doubts: 
  * reads it a second time with that row as a thing bought. The sums decide which reading is right.
  */
 /**
+ * Big shops print codes among the numbers of a row: "275189  9D/9H  1/EA  1699.00  1699.00  STOR  NA  NA". The item code
+ * in front, the tax code and the words behind the last price say nothing we need, and hide the sum.
+ */
+function dropCodes(own: string[], lines: string[]) {
+  const at = lines.findIndex((l) => HEADER.test(l) && HEADER_NUM.test(l) && !DECIMAL.test(l));
+  const coded = at < 0 || lines.slice(at, at + 4).some((l) => /\b(?:item|product|article|art|sku|ean|bar) ?-?code\b|\bsku\b|\bean\b/i.test(l));
+  for (const list of [own, lines]) for (let i = at + 1; i < list.length; i++) {
+    if (!DECIMAL.test(list[i])) continue;
+    if (TAX.test(lines[i]) || TOTAL.test(lines[i]) || STRONG_TOTAL.test(lines[i])) break;
+    let l = list[i].replace(/(\d\.\d{2})(?:\s+(?:[A-Z]{1,5}|N\/A|-+)(?=\s|$)){2,}\s*$/, "$1").replace(/(\d\.\d{2})\s+[A-Z]{4,5}\s*$/, "$1");
+    l = l.replace(/(?<=\s)\d{1,2}[A-Z]\/\d{1,2}[A-Z](?=\s)/g, " ").replace(/(?<=\s)(\d{1,4})\s?\/\s?(?:EA|PCS?|NOS?|UNITS?|SET|PR)(?=\s)/gi, "$1");
+    if (coded) l = l.replace(/^\s*\d{5,14}\s+(?=\d+\s+[\d,]+\.\d{2}(?!\d)[\d\s.,]*$)/, "");
+    list[i] = l;
+  }
+}
+
+/**
  * On a crooked or narrow bill a word and its amount can land on different lines: "Total" and, above or below it,
  * "35.60". In a run that takes turns, the way it starts tells which belongs to which. Where every amount slipped by one
  * line ("56.00", "Subtotal 5.32", "Tax 61.32", "Total Due"), the sum has to prove it.
@@ -860,6 +882,7 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
   if (language === "en") for (const list of [own, lines]) list.splice(0, list.length, ...splitColumns(list));
   for (const list of [own, lines]) for (let i = 1; i < list.length; i++) list[i] = list[i].replace(/^(\d+(?:\.\d+)?)\s*(?:\p{L}{1,4}[².]?\s*)?@\s*(?:₹|rs\.?)?\s*(\d[\d,]*(?:\.\d+)?)\s+(?:₹|rs\.?)?\s*(\d[\d,]*(?:\.\d+)?)(?:\s+[A-Z]{1,3})?$/iu, "$1 x $2    $3");
   pairLabels(own, lines);
+  dropCodes(own, lines);
   markNames(lines, own, trustNames, doubts, language);
   const english = lines.join("\n");
   const monthFirst = currency === "USD" && language === "en";
@@ -908,8 +931,10 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
       if (!date && /date/i.test(l.slice(0, at))) date = dateOn(l.slice(0, at));
       continue;
     }
-    if (/billing\s*period|bill\s*period|\bperiod\b/i.test(l)) {
-      period ||= l.replace(/.*?period\s*[:\-]?\s*/i, "").trim();
+    // "Warranty period for" is small print. A period of time has a number in it.
+    if (/billing\s*period|bill\s*period|^\W*(?:\w+\s+)?period\b/i.test(l) && !/warranty|return|exchange|notice|grace/i.test(l)) {
+      const value = l.replace(/.*?period\s*[:\-]?\s*/i, "").trim();
+      if (/\d/.test(value)) period ||= value;
       continue;
     }
     if (!date && /date|dt[.:]|dated/i.test(l) && !/expiry|exp\.|mfg|delivery date/i.test(l)) date = dateOn(l.slice(l.search(/date|dt[.:]/i))) || dateOn(l);
@@ -987,7 +1012,9 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
   const isUtility = bill.docType === "Utility bill" && !(bill.categoryId === "bills-utilities/gas" && headerAt >= 0 && /\b(?:qty|quantity)\b.*\b(?:rate|price)\b/i.test(lines[headerAt]));
   if (!isUtility) {
     const hasHsn = headerAt >= 0 && /hsn|sac/i.test(lines[headerAt]);
-    const end = summaryAt < 0 ? lines.length : summaryAt;
+    // "Payment Details" and "Tax Summary" stand under the things bought, also where the total itself was not found.
+    const over = headerAt < 0 ? -1 : lines.findIndex((l, i) => i > headerAt && /^\W*(?:payment|tender|tax|gst)\s*(?:details?|summary|modes?|break\W?up|analysis)\b/i.test(l) && lines.slice(headerAt + 1, i).some((x) => DECIMAL.test(x)));
+    const end = Math.min(summaryAt < 0 ? lines.length : summaryAt, over < 0 ? lines.length : over);
     // "Qty Rate Amount": then in "1  290  290.00" the 1 is the quantity.
     const [qtyAt, rateAt] = headerAt < 0 ? [-1, -1] : [/\b(?:qty|quantity|nights?)\b/i, /\b(?:rate|price|mrp)\b/i].map((re) => lines[headerAt].search(re));
     const qtyFirst = qtyAt >= 0 && rateAt > qtyAt, rateFirst = rateAt >= 0 && qtyAt > rateAt && !/\b(?:rate|price)\b/i.test(lines[headerAt].slice(qtyAt)); // not "MRP  Qty  Rate"
@@ -1106,6 +1133,9 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
       const plan = /extended\s*warranty|warranty\s*(?:plan|pack|extension)|protection\s*plan|\bamc\b/i.test(it.description);
       if (plan) kind.kind = "service"; // a promise, not a thing to own
       else if (boughtCover) it.warrantyMonths = Number(w[1] ?? w[3]) * (/month/i.test(w[2] ?? w[4]) ? 1 : 12);
+      // "Cash", "Change: Cash", "Tax Type", "Loyalty Points Redeemed": the bill speaking about itself, not a thing.
+      if (/^\W*(?:\p{L}+\s+){0,2}(?:total|amt ?due|amount|balance|due|(?:vat|gst) ?inc\w*)\W*$/iu.test(it.description) && !FEE.test(it.description) && !TAX_ROW.test(l)) continue;
+      if (OWN_LINE.test(it.description) && !TAX_ROW.test(l) && !FEE.test(it.description) && !isThing(it.description)) continue;
       items.push({ ...it, ...kind });
     }
     // "2 Soup  17.00", "2 Steak  37.80", "1 Water  4.10": numbers that do not count up are quantities, not serials.
@@ -1164,7 +1194,11 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
   // Rows that add up by themselves are often the sum before tax. The model may know the larger, final amount.
   const beforeTax = !!bare && (believed ?? picked).total > bare.total && (subtotal === bare.total || (!!believed && believed.total <= bare.total * 1.5));
   let total = bare && !beforeTax && !(finalOne && bare.total === printed[0]) ? bare.total : picked.total;
-  if (total) certainty.total = unsure && total === believed?.total ? "guess" : "labelled";
+  // "Cash 1700.00, Change 15.00" and no total to be read: that may be the note that was handed over, so ask.
+  const holding = lines.filter((l) => amounts(l).includes(total));
+  const onlyHanded = holding.length > 0 && holding.every((l) => PAID.test(l)) && lines.some((l) => CHANGE.test(l) && (lastAmount(l) ?? 0) !== 0) && !printed.includes(total);
+  if (total && onlyHanded) issues.push("The line with the total could not be read. This amount stands beside the payment, so please compare it with the bill.");
+  if (total) certainty.total = onlyHanded || (unsure && total === believed?.total) ? "guess" : "labelled";
   if (decimals && subtotal % 100 === 0 && total && Math.abs(subtotal / 100 - total) <= 100) subtotal /= 100; // its point was lost
   // "10% OFF  89.90" or "Membership  89.90" under a shirt for 899.00, and 809.10 to pay: money off, whatever it is called.
   const rowsSum = items.reduce((a, i) => a + i.total, 0);

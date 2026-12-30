@@ -48,7 +48,7 @@ The bills are split about 70 / 15 / 15 in every set. Where the shop is known, al
 
 ReceiptBench is the hardest and the closest to daily life: 102 of 113 (90%). The test part was opened a few times while clues were being added, but nothing was chosen by it.
 
-When the model says it is at least 90% sure, which it is on 81% of the test bills, it is right on 749 of 755 (99%). In the finished app 4 of the 931 bills got a wrong total without any warning. Most languages other than English and Indonesian have only 3 to 15 test bills, too few for a percentage of their own. Arabic is the weakest (5 of 9): the reader itself often loses the amount.
+When the model says it is at least 90% sure, which it is on 81% of the test bills, it is right on 749 of 754 (99%). In the finished app 4 of the 931 bills got a wrong total without any warning. Most languages other than English and Indonesian have only 3 to 15 test bills, too few for a percentage of their own. Arabic is the weakest (5 of 9): the reader itself often loses the amount.
 
     node ml/train.mjs           # train, print train and validation
     node ml/train.mjs --test    # also open the test part

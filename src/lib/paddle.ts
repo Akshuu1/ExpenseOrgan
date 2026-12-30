@@ -237,9 +237,8 @@ export async function readHindi(source: HTMLCanvasElement, pieces: Rect[], progr
   return out;
 }
 
-/** Every piece of text on the picture, or `sideways` when most of it runs up the page and it needs a turn first. */
-export async function readPieces(source: HTMLCanvasElement, progress: (stage: "load" | "read", fraction: number) => void): Promise<{ pieces: Piece[]; sideways: boolean }> {
-  const { ort, find, read, letters } = await load((f) => progress("load", f));
+/** Where the text is. */
+async function findBoxes(ort: typeof import("onnxruntime-web/wasm"), find: InferenceSession, source: HTMLCanvasElement): Promise<Rect[]> {
   const { width: W, height: H } = source;
   const scale = Math.min(Math.max(1, 736 / Math.min(W, H)), 1920 / Math.max(W, H));
   const [w, h] = [W, H].map((n) => Math.max(32, Math.round((n * scale) / 32) * 32));
@@ -247,9 +246,33 @@ export async function readPieces(source: HTMLCanvasElement, progress: (stage: "l
   g.fillStyle = "#fff";
   g.fillRect(0, 0, w, h);
   g.drawImage(source, 0, 0, w, h);
-  progress("read", 0);
   const seen = await find.run({ [find.inputNames[0]]: new ort.Tensor("float32", tensorOf(small), [1, 3, h, w]) });
-  const boxes = boxesFrom(seen[find.outputNames[0]].data as Float32Array, w, h).map((b) => ({ ...b, x: (b.x * W) / w, y: (b.y * H) / h, w: (b.w * W) / w, h: (b.h * H) / h }));
+  return boxesFrom(seen[find.outputNames[0]].data as Float32Array, w, h).map((b) => ({ ...b, x: (b.x * W) / w, y: (b.y * H) / h, w: (b.w * W) / w, h: (b.h * H) / h }));
+}
+
+const LINES_TO_TRY = 12;
+/** Is the page standing on its head? Read some of its longest lines both ways up and see which way makes sense. */
+export async function isUpsideDown(source: HTMLCanvasElement): Promise<boolean> {
+  const { ort, find, read, letters } = await load(() => {});
+  const boxes = (await findBoxes(ort, find, source)).filter((b) => b.w > b.h * 3).sort((a, b) => b.w - a.w).slice(0, LINES_TO_TRY);
+  let up = 0, down = 0;
+  for (const b of boxes) {
+    const strip = cutOut(source, b, HEIGHT);
+    const [over, g] = canvasOf(strip.width, strip.height);
+    g.translate(strip.width, strip.height);
+    g.rotate(Math.PI);
+    g.drawImage(strip, 0, 0);
+    up += (await readStrip(ort, read, letters, strip)).sure;
+    down += (await readStrip(ort, read, letters, over)).sure;
+  }
+  return down > up;
+}
+
+/** Every piece of text on the picture, or `sideways` when most of it runs up the page and it needs a turn first. */
+export async function readPieces(source: HTMLCanvasElement, progress: (stage: "load" | "read", fraction: number) => void): Promise<{ pieces: Piece[]; sideways: boolean }> {
+  const { ort, find, read, letters } = await load((f) => progress("load", f));
+  progress("read", 0);
+  const boxes = await findBoxes(ort, find, source);
   const out: Piece[] = [];
   const long = boxes.filter((b) => Math.max(b.w, b.h) > Math.min(b.w, b.h) * 2);
   if (long.filter((b) => b.h > b.w).length > long.length / 2) return { pieces: [], sideways: true };

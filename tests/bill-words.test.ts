@@ -99,6 +99,18 @@ describe("money off", () => {
   it("does not take a price for a quantity of one", () => {
     expect(full("Item    Rate    Qty    Amount\nLunch Plate    3,900    1    3,900\nDumplings    6,200    3    18,600\nTotal    22,500").items).toEqual([["Lunch Plate", 1, 3900], ["Dumplings", 3, 18600]]);
   });
+  it("reads the row of a big shop with codes around the price, and leaves cash, change, points and tax alone", () => {
+    const row = "ZPLU - Nova Buds Wireless 3 White\n275189    9D/9H    1/EA    1699.00    1699.00    STOR    NA    NA    NA\nHSN CODE: 85183019\n";
+    const heads = "Item Description\nItem Code    Tax    Qty    Price    Total Amt Del_Type    DemoY/N    InstY/N    Delivery Date\nHSN CODE\n";
+    const paid = "Loyalty Points Redeemed: 14    INR 14.00\nCash    INR 1700.00\nChange: Cash    -INR 15.00\n", tax = "TaxType    Tax Code    9.0000    1699.00    129.59\nCGST    9D    9.0000    1699.00    129.59\nSGST    9H\nPRICES INCLUSIVE OF ALL TAXES";
+    const bill = (h: string, total: string) => parseBill(`Big Retail Limited Trading as\nSTARMART\nTax Invoice\nInvoice No: SLA2063567\nDate & Time:21/12/2023 21:22\n${h}${row}${total}${paid}Tax Summary\n${tax}\nor within the warranty period ter`, "ocr", "", modelWith());
+    for (const x of [bill(heads, "TOTAL:    INR 1699.00\nPayment Details\n"), bill(heads, "INR 1699.00\nTOTAL:\nPayment Details\n"), bill("", "TOTAL:    INR 1699.00\n")]) {
+      expect(x.items.map((i) => [i.description, i.qty, i.total])).toEqual([["ZPLU - Nova Buds Wireless 3 White", 1, 169900]]);
+      expect(x).toMatchObject({ total: 169900, merchant: "STARMART", date: "2023-12-21", period: "" });
+    }
+    expect(bill(heads, "").items).toHaveLength(1);
+    expect(bill(heads, "").issues.join(" ")).toMatch(/compare/);
+  });
   it("still sells things whose name sounds like an offer", () => {
     expect(full("Item    Qty    Rate    Amount\nSale Banner    1    250.00    250.00\nMembership Card    1    100.00    100.00\nTotal    350.00")).toMatchObject({ total: 350, off: 0, items: [["Sale Banner", 1, 250], ["Membership Card", 1, 100]] });
   });
