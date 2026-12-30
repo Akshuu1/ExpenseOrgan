@@ -132,6 +132,11 @@ describe("money off", () => {
     const x = parseBill("IRCTC Electronic Reservation Slip\nPNR No: 6457830177    Train No: 18616\nPassenger Name    Age    Seat No\nASHWINI M    24    B2 11\nHARSHA K    23    B2 12\nTicket Fare    960.00\nConvenience Fee (Incl. of GST)    35.40\nTotal Fare    995.40", "ocr", "", modelWith());
     expect([x.total, x.items.map((i) => [i.description, i.total])]).toEqual([99540, [["Ticket Fare", 96000], ["Convenience Fee (Incl. of GST)", 3540]]]);
   });
+  it("does not file a lens under watches because of its brand", () => {
+    const of = (shop: string, row: string) => parseBill(`${shop}\nTAX INVOICE\nInvoice No: B77\nItem Description    HSN Code    Qty    Unit Price    Amount\n${row}\nTotal    325.00`, "ocr").items.map((i) => i.categoryId);
+    expect(of("Titan Eye+", "Titan Dash Fsv 1.49 H    90015000    1    325.00    325.00")).toEqual(["health-personal-care/medical"]);
+    expect(of("Titan World", "Titan Analog Watch    91021100    1    325.00    325.00")).toEqual(["shopping-fashion/watches"]);
+  });
   it("still sells things whose name sounds like an offer", () => {
     expect(full("Item    Qty    Rate    Amount\nSale Banner    1    250.00    250.00\nMembership Card    1    100.00    100.00\nTotal    350.00")).toMatchObject({ total: 350, off: 0, items: [["Sale Banner", 1, 250], ["Membership Card", 1, 100]] });
   });

@@ -1188,6 +1188,9 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
       it.description = fixSpelling(it.description.replaceAll(GLUE, " "));
       const kind = classifyItem(it.description, bill.categoryId);
       // A name we do not know, but the tax code beside it says what it is: 99 is a service, 1 to 24 are food.
+      // Frames and lenses, by their tax code or by the shop: "Titan Dash Fsv" at Titan Eye+ is no watch.
+      const glasses = (hasHsn && /(?:\s|\|)90(?:01|03|04)(?:\d{2}){0,2}(?=[\s|])/.test(l)) || (/\boptic\w*|\beye ?(?:wear|care)?\b|lenskart/i.test(merchant.value) && kind.categoryId.startsWith("shopping-fashion/"));
+      if (glasses && !/watch|sun ?glass/i.test(it.description)) Object.assign(kind, { categoryId: "health-personal-care/medical", kind: "product" });
       const chapter = hasHsn && kind.kind === "other" ? Number(l.match(/(?:\s|\|)(\d{2})\d{2}(?:\d{2}){0,2}(?=[\s|])/)?.[1] ?? 0) : 0;
       if (chapter) kind.kind = chapter === 99 ? "service" : chapter <= 24 || [27, 30, 33, 34].includes(chapter) ? "consumable" : "product";
       const plan = /extended\s*warranty|warranty\s*(?:plan|pack|extension)|protection\s*plan|\bamc\b/i.test(it.description);
