@@ -80,6 +80,14 @@ describe("money off", () => {
   it("does not sell the taxable value", () => {
     expect(full("Item    Qty    Rate    Amount\nCotton Shirt    1    899.00    899.00\nDiscount (10%)    (89.90)\nTaxable    770.57\nCGST 2.5%    19.26\nSGST 2.5%    19.26\nNet Payable    809.10")).toEqual({ total: 809.1, off: 89.9, items: [["Cotton Shirt", 1, 899]], issues: [] });
   });
+  it("follows the sums in any order of columns, with codes, discount and tax beside each other", () => {
+    const head = "S.No    Item Code    Item Description    HSN Code    Qty    Unit Price    Amount    Discount    NetAmount\n";
+    // The photo lost the quantity, and the money off is printed twice: per row and once more below.
+    expect(full(`${head}1    AB1015MH1V    Reading Frame    90031900    899.00    899.00 10.00    89.90    809.10\n2    CD149HW07    Lens 1.49 H    90015000    325.00    325.00 10.00    32.50    292.50\nRound Off    -0.60\nTotal    1224.00    122.40    1101.00\nDiscount Applied : Rs.122.40`))
+      .toEqual({ total: 1101, off: 0, items: [["Reading Frame", 1, 809.1], ["Lens 1.49 H", 1, 292.5]], issues: [] });
+    expect(full("Description    MRP    Qty    Amount    Disc %    Disc    CGST    SGST    Net\nLeather Belt    450.00    2    900.00    15.00    135.00    68.85    68.85    902.70\nTotal Discount    135.00\nRounding    0.30\nInvoice Amount    903.00\nYou Saved : Rs.135.00"))
+      .toMatchObject({ total: 903, items: [["Leather Belt", 2, 902.7]], issues: [] });
+  });
   it("still sells things whose name sounds like an offer", () => {
     expect(full("Item    Qty    Rate    Amount\nSale Banner    1    250.00    250.00\nMembership Card    1    100.00    100.00\nTotal    350.00")).toMatchObject({ total: 350, off: 0, items: [["Sale Banner", 1, 250], ["Membership Card", 1, 100]] });
   });

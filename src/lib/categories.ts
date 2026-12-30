@@ -93,6 +93,7 @@ const RULES: [string, ItemKind, string][] = [
 // What a shop's own name says. Only the name: "school" further down may be a school bag.
 const SHOP_RULES: [string, string][] = [
   ["health-personal-care/medical", "hospital|nursing home|clinic|diagnostic|pathology|polyclinic|hospitals"],
+  ["health-personal-care/medical", "optics?|opticals?|opticians?|optometrist|eye ?wear|eye ?care|titan eye|lenskart|vision express|specsavers"],
   ["education/school-fees", "public school|high school|school|vidyalaya|vidya mandir|convent"],
   ["education/college-fees", "college|university|institute of technology"],
   ["shopping-fashion/jewellery", "jeweller|jewellers|jewellery"],
