@@ -20,7 +20,7 @@ const M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
 /** A tear-off calendar leaf. */
 export function DateLeaf({ date, late }: { date: string; late?: boolean }) {
   return (
-    <span aria-hidden className={cx("w-14 shrink-0 overflow-hidden rounded-xl text-center", late ? "bg-rose text-red" : "bg-sky text-on-sky")}>
+    <span aria-hidden className={cx("w-14 shrink-0 overflow-hidden rounded-xl text-center", late ? "bg-rose text-red dark:text-on-rose" : "bg-sky text-on-sky")}>
       <span className="block pt-1.5 text-sm leading-tight font-semibold">{M[Number(date.slice(5, 7)) - 1]}</span>
       <span className="num block pb-1.5 text-2xl leading-tight font-extrabold">{Number(date.slice(8))}</span>
     </span>

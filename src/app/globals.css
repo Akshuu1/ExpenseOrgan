@@ -2,39 +2,41 @@
 @import "@fontsource-variable/anek-latin/wdth.css";
 
 /* The palette is an Indian bill book: ballpoint blue, and the white, pink and yellow
-   copies. Blue acts, pink is things you own, yellow is what needs attention. */
+   copies. Blue acts, pink is things you own, yellow is what needs attention.
+   In the dark the desk turns charcoal, without a blue cast, and the coloured copies stay paper. */
 :root {
   color-scheme: light dark;
-  --paper: light-dark(#ffffff, #14162a);
-  --canvas: light-dark(#f5f5f9, #0c0d1a);
-  --wash: light-dark(#f0f0f6, #20223a);
-  --ink: light-dark(#14152b, #f1f1f8);
-  --soft: light-dark(#575970, #a9abc4);
-  --line: light-dark(#e5e5ee, #2b2d48);
-  --edge: light-dark(#8a8ba0, #6d7092);
-  --blue: light-dark(#2336d9, #8b98ff);
-  --on-blue: light-dark(#ffffff, #0d0f2b);
-  --field: light-dark(#2336d9, #1c2796);
+  --paper: light-dark(#ffffff, #242423);
+  --canvas: light-dark(#f5f5f9, #171716);
+  --wash: light-dark(#f0f0f6, #32322f);
+  --ink: light-dark(#14152b, #f3f2ee);
+  --soft: light-dark(#575970, #b5b3ab);
+  --line: light-dark(#e5e5ee, #383835);
+  --edge: light-dark(#8a8ba0, #85837b);
+  --blue: light-dark(#2336d9, #8fbcff);
+  --act: light-dark(#2336d9, #3d52e6); /* buttons keep the ballpoint blue; links are lighter in the dark */
+  --on-blue: light-dark(#ffffff, #0e1a33);
+  --field: light-dark(#2336d9, #3044d4);
   --on-field: #ffffff;
   --field-soft: #ced4ff;
-  --pink: light-dark(#ffcfe0, #52223a);
-  --on-pink: light-dark(#4a0a26, #ffd9e7);
+  --pink: light-dark(#ffcfe0, #f2b6c8);
+  --on-pink: light-dark(#4a0a26, #4a0a26);
   --yellow: #ffe55c;
   --on-yellow: #3a3000;
-  --sky: light-dark(#dfe3ff, #2a3488);
-  --on-sky: light-dark(#1a2794, #e3e7ff);
+  --sky: light-dark(#dfe3ff, #b9c6f7);
+  --on-sky: light-dark(#1a2794, #17226e);
   /* Quiet tints of the same copies, for icons and labels. */
-  --rose: light-dark(#ffe3ec, #4a2136);
-  --on-rose: light-dark(#8a1746, #ffc9dc);
-  --sun: light-dark(#fff0b3, #443a12);
-  --on-sun: light-dark(#614900, #ffe694);
-  --mint: light-dark(#d9f4e6, #143c2d);
-  --on-mint: light-dark(#0a5637, #a9ecce);
-  --lilac: light-dark(#ece4ff, #352a5e);
-  --on-lilac: light-dark(#4c2a96, #dccfff);
+  --rose: light-dark(#ffe3ec, #f2b6c8);
+  --on-rose: light-dark(#8a1746, #5c0d2e);
+  --sun: light-dark(#fff0b3, #f0d878);
+  --on-sun: light-dark(#614900, #443300);
+  --mint: light-dark(#d9f4e6, #a5d9be);
+  --on-mint: light-dark(#0a5637, #07402a);
+  --lilac: light-dark(#ece4ff, #cbbcf0);
+  --on-lilac: light-dark(#4c2a96, #37206f);
   --lift: light-dark(rgb(20 21 43 / 0.09), rgb(0 0 0 / 0.35));
-  --red: light-dark(#b3142f, #ff8f9f);
-  --green: light-dark(#0d6b45, #6fdcab);
+  --red: light-dark(#b3142f, #ff9a94);
+  --green: light-dark(#0d6b45, #7fd6a8);
 }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
@@ -91,7 +93,7 @@
   button:disabled { cursor: not-allowed; }
   a { text-underline-offset: 0.2em; }
   dialog { margin: auto; color: inherit; }
-  dialog::backdrop { background: rgb(12 13 34 / 0.55); }
+  dialog::backdrop { background: light-dark(rgb(12 13 34 / 0.55), rgb(0 0 0 / 0.65)); }
 }
 
 @layer components {
@@ -110,12 +112,12 @@
   }
   .btn:active { transform: translateY(1px); }
   .btn:disabled { opacity: 0.5; }
-  .btn-main { background: var(--blue); color: var(--on-blue); }
-  .btn-main:hover:not(:disabled) { background: color-mix(in oklab, var(--blue), var(--ink) 25%); }
+  .btn-main { background: var(--act); color: #fff; }
+  .btn-main:hover:not(:disabled) { background: color-mix(in oklab, var(--act), light-dark(#14152b, #000) 25%); }
   .btn-line { border: 1px solid var(--edge); background: var(--paper); color: var(--ink); }
   .btn-line:hover:not(:disabled) { background: var(--wash); border-color: var(--ink); }
-  .btn-soft { background: var(--sky); color: var(--on-sky); }
-  .btn-soft:hover:not(:disabled) { background: color-mix(in oklab, var(--sky), var(--blue) 18%); }
+  .btn-soft { background: light-dark(#dfe3ff, #3a3a37); color: light-dark(#1a2794, #f3f2ee); }
+  .btn-soft:hover:not(:disabled) { background: light-dark(#bfc6f9, #4a4a46); }
   .btn-text { color: var(--blue); padding-inline: 0.5rem; }
   .btn-text:hover:not(:disabled) { text-decoration: underline; }
   .btn-red { background: var(--red); color: var(--paper); }

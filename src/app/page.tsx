@@ -28,7 +28,7 @@ export default function Landing() {
   return (
     <div className="overflow-x-clip bg-canvas [--logo-line:var(--canvas)]">
       <header className={`${WRAP} flex items-center justify-between py-3 sm:py-5`}>
-        <span className="text-blue"><Logo /></span>
+        <span className="text-blue dark:text-ink"><Logo /></span>
         <Link href="/home" className="btn btn-soft">Open app</Link>
       </header>
 
@@ -136,7 +136,7 @@ export default function Landing() {
       </main>
 
       <footer className="border-t border-line max-sm:pb-24">
-        <div className={`${WRAP} flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-6`}><span className="text-blue"><Logo /></span><p className="text-soft max-sm:order-last max-sm:w-full">Every bill deserves a record.</p><Link href="/privacy" className="link inline-flex min-h-11 items-center">Privacy</Link></div>
+        <div className={`${WRAP} flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-6`}><span className="text-blue dark:text-ink"><Logo /></span><p className="text-soft max-sm:order-last max-sm:w-full">Every bill deserves a record.</p><Link href="/privacy" className="link inline-flex min-h-11 items-center">Privacy</Link></div>
       </footer>
       <StartBar />
     </div>
@@ -147,8 +147,8 @@ export default function Landing() {
 function Hero() {
   return (
     <div role="img" aria-label="A paper fridge invoice next to the app, which shows the month's spending, an unpaid electricity bill and a warranty about to end" className="relative h-[27rem] overflow-hidden rounded-3xl bg-field bg-linear-to-br from-[#2b3fe6] to-[#1b29b0] shadow-[0_24px_40px_-28px_#2336d9] sm:h-[30rem] lg:h-[35rem] dark:from-[#2a39c8] dark:to-[#161f78]">
-      <div className="absolute top-7 right-4 w-[15.5rem] rounded-t-[2.25rem] border-[6px] border-b-0 border-[#14152b] bg-canvas px-3 pt-4 pb-40 text-ink shadow-[0_24px_50px_-12px_rgb(8_12_60/0.6)] sm:right-12 sm:w-[18rem] lg:right-6 lg:w-[19rem]">
-        <div className="flex items-center justify-between px-1 text-blue"><Logo className="text-base" /><span className="flex gap-2.5 text-soft"><CalendarClock size={17} /><Settings size={17} /></span></div>
+      <div className="absolute top-7 right-4 w-[15.5rem] rounded-t-[2.25rem] border-[6px] border-b-0 border-[#14152b] dark:border-[#0a0a0a] bg-canvas px-3 pt-4 pb-40 text-ink shadow-[0_24px_50px_-12px_rgb(8_12_60/0.6)] sm:right-12 sm:w-[18rem] lg:right-6 lg:w-[19rem]">
+        <div className="flex items-center justify-between px-1 text-blue dark:text-ink"><Logo className="text-base" /><span className="flex gap-2.5 text-soft"><CalendarClock size={17} /><Settings size={17} /></span></div>
         <p className="mt-4 px-1 text-sm text-soft">Spent this month</p>
         <p className="num px-1 text-[2.1rem] leading-tight font-extrabold [font-stretch:112%]">{SPENT}</p>
         <svg viewBox="0 0 200 60" className="wipe mt-1 w-full">
@@ -164,7 +164,7 @@ function Hero() {
         </div>
       </div>
       <div className="absolute inset-x-0 bottom-0 flex justify-end pr-4 sm:pr-12 lg:pr-6">
-        <div className="w-[15.5rem] border-x-[6px] border-[#14152b] px-2 pb-3 sm:w-[18rem] lg:w-[19rem]"><div className="flex items-center justify-around rounded-2xl bg-[#14152b] py-2 text-[#c3c6e4] dark:bg-[#292c50]"><House size={18} className="text-[#ffe55c]" /><Receipt size={18} /><span className="grid size-9 place-items-center rounded-full bg-yellow text-on-yellow"><Plus size={18} /></span><Refrigerator size={18} /><ChartColumn size={18} /></div></div>
+        <div className="w-[15.5rem] border-x-[6px] border-[#14152b] dark:border-[#0a0a0a] px-2 pb-3 sm:w-[18rem] lg:w-[19rem]"><div className="flex items-center justify-around rounded-2xl bg-[#14152b] py-2 text-[#c3c6e4] dark:bg-[#2b2b29] dark:text-soft"><House size={18} className="text-[#ffe55c]" /><Receipt size={18} /><span className="grid size-9 place-items-center rounded-full bg-yellow text-on-yellow"><Plus size={18} /></span><Refrigerator size={18} /><ChartColumn size={18} /></div></div>
       </div>
       <div className="paper-in absolute bottom-3 left-2.5 drop-shadow-[0_14px_18px_rgb(8_12_60/0.4)] sm:bottom-8 sm:left-8 lg:left-4">
         <div className="torn w-[9.25rem] rounded-t-md bg-[#fff] px-3.5 pt-3.5 text-[0.8125rem] text-[#14152b] sm:w-48 sm:px-5 sm:text-[0.9375rem]">

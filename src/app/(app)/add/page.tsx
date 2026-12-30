@@ -110,7 +110,7 @@ function Choose() {
         onDragOver={(e) => { e.preventDefault(); setOver(true); }}
         onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); void take([...e.dataTransfer.files]); }}
-        className={cx("on-field rounded-3xl bg-field bg-linear-to-br from-[#2b3fe6] to-[#1b29b0] px-6 py-9 text-on-field shadow-[0_24px_40px_-28px_#2336d9] transition-shadow sm:px-10 sm:py-12 dark:from-[#2a39c8] dark:to-[#161f78]", over && "ring-4 ring-yellow ring-offset-4 ring-offset-paper")}
+        className={cx("on-field rounded-3xl bg-field bg-linear-to-br from-[#2b3fe6] to-[#1b29b0] px-6 py-9 text-on-field shadow-[0_24px_40px_-28px_#2336d9] dark:shadow-none transition-shadow sm:px-10 sm:py-12 dark:from-[#2a39c8] dark:to-[#161f78]", over && "ring-4 ring-yellow ring-offset-4 ring-offset-paper")}
       >
         {job ? (
           <div className="flex items-center gap-6 sm:gap-10">

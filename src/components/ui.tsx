@@ -121,14 +121,14 @@ export function Tabs<T extends string>({ value, onChange, options, label, small 
   return (
     <div ref={box} role="group" aria-label={label} className={cx("quiet-scroll flex overflow-x-auto", small ? "max-w-full rounded-full bg-wash p-1" : "-mx-4 gap-2 px-4 py-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0")}>
       {options.map(([v, l]) => (
-        <button key={v} type="button" aria-pressed={v === value} onClick={() => onChange(v)} className={cx("shrink-0 rounded-full font-semibold whitespace-nowrap transition-colors", small ? "min-h-9 px-3.5" : "min-h-11 border px-4", v === value ? (small ? "bg-paper text-ink shadow-[0_1px_3px_var(--lift)]" : "border-ink bg-ink text-paper") : small ? "text-soft hover:text-ink" : "border-line bg-paper text-ink hover:border-edge")}>{l}</button>
+        <button key={v} type="button" aria-pressed={v === value} onClick={() => onChange(v)} className={cx("shrink-0 rounded-full font-semibold whitespace-nowrap transition-colors", small ? "min-h-9 px-3.5" : "min-h-11 border px-4", v === value ? (small ? "bg-paper text-ink shadow-[0_1px_3px_var(--lift)] dark:bg-[#54534e]" : "border-ink bg-ink text-paper") : small ? "text-soft hover:text-ink" : "border-line bg-paper text-ink hover:border-edge")}>{l}</button>
       ))}
     </div>
   );
 }
 
 export function Tag({ tone = "plain", children }: { tone?: "plain" | "yellow" | "red" | "green" | "pink"; children: ReactNode }) {
-  const c = { plain: "bg-wash text-ink", yellow: "bg-sun text-on-sun", red: "bg-rose text-red", green: "bg-mint text-on-mint", pink: "bg-rose text-on-rose" }[tone];
+  const c = { plain: "bg-wash text-ink", yellow: "bg-sun text-on-sun", red: "bg-rose text-red dark:text-on-rose", green: "bg-mint text-on-mint", pink: "bg-rose text-on-rose" }[tone];
   return <span className={cx("inline-flex items-center rounded-full px-2.5 py-0.5 text-sm font-semibold whitespace-nowrap", c)}>{children}</span>;
 }
 

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Visits } from "@/components/visits";
 import { BRAND } from "@/lib/brand";
+import { THEME_SCRIPT } from "@/lib/theme";
 import { SITE } from "@/lib/site";
 import "./globals.css";
 
@@ -12,12 +13,12 @@ export const metadata: Metadata = {
   openGraph: { type: "website", siteName: BRAND, locale: "en_IN", images: [preview] },
   twitter: { card: "summary_large_image", images: [preview] },
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f5f5f9" }, { media: "(prefers-color-scheme: dark)", color: "#0c0d1a" }] };
+export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-IN">
-      <body>{children}<Visits /></body>
+    <html lang="en-IN" suppressHydrationWarning>
+      <body><script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />{children}<Visits /></body>
     </html>
   );
 }

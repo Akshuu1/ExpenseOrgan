@@ -36,7 +36,7 @@ export function ReminderRow({ r, currency }: { r: Reminder; currency: string }) 
   const late = daysBetween(today(), r.date) < 0;
   return (
     <Link href={r.href} className="flex min-h-16 items-center gap-3.5 rounded-lg px-2 py-2.5 transition-colors hover:bg-wash">
-      <span aria-hidden className={`grid size-11 shrink-0 place-items-center rounded-xl ${late && r.kind !== "warranty" ? "bg-rose text-red" : "bg-sun text-on-sun"}`}><Icon size={20} /></span>
+      <span aria-hidden className={`grid size-11 shrink-0 place-items-center rounded-xl ${late && r.kind !== "warranty" ? "bg-rose text-red dark:text-on-rose" : "bg-sun text-on-sun"}`}><Icon size={20} /></span>
       <span className="min-w-0 flex-1">
         <b className="block truncate font-semibold">{r.title}</b>
         <span className="block text-[0.9375rem] text-soft">{r.detail} {relative(r.date)}{late && r.kind !== "warranty" ? ", overdue" : ""}</span>

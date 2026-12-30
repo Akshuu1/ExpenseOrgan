@@ -55,7 +55,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-paper focus:px-4 focus:py-3">Skip to content</a>
 
       <aside className="sticky top-0 hidden h-dvh flex-col overflow-y-auto border-r border-line bg-paper p-4 lg:flex">
-        <Link href="/home" className="mt-2 mb-6 rounded-lg px-3 py-2 text-blue"><Logo /></Link>
+        <Link href="/home" className="mt-2 mb-6 rounded-lg px-3 py-2 text-blue dark:text-ink"><Logo /></Link>
         <Link href="/add" className="btn btn-main mb-5 min-h-12"><Plus size={20} aria-hidden />Add record</Link>
         <nav aria-label="Main" className="flex flex-col gap-1">
           {NAV.map(([href, label, Icon]) => (
@@ -69,7 +69,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <div className="min-w-0 pb-28 lg:pb-0">
         <header className="flex items-center justify-between px-4 pt-3 lg:hidden">
-          <Link href="/home" className="flex min-h-11 items-center rounded-lg text-blue"><Logo className="text-xl" /></Link>
+          <Link href="/home" className="flex min-h-11 items-center rounded-lg text-blue dark:text-ink"><Logo className="text-xl" /></Link>
           <div className="-mr-2 flex">
           <Link href="/recurring" aria-label="Recurring bills" className="grid size-11 place-items-center rounded-full text-soft hover:bg-wash hover:text-ink"><CalendarClock size={22} aria-hidden /></Link>
           <Link href="/settings" aria-label="Settings" className="grid size-11 place-items-center rounded-full text-soft hover:bg-wash hover:text-ink"><Settings size={22} aria-hidden /></Link>
@@ -81,7 +81,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </main>
       </div>
 
-      <nav aria-label="Main" className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto grid max-w-md grid-cols-5 rounded-[1.75rem] bg-[#14152b] px-1.5 text-[#c3c6e4] shadow-[0_18px_36px_-12px_rgb(12_13_34/0.55)] lg:hidden dark:bg-[#292c50]">
+      <nav aria-label="Main" className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto grid max-w-md grid-cols-5 rounded-[1.75rem] bg-[#14152b] px-1.5 text-[#c3c6e4] shadow-[0_18px_36px_-12px_rgb(12_13_34/0.55)] lg:hidden dark:border dark:border-line dark:bg-[#2b2b29] dark:text-soft dark:shadow-[0_18px_36px_-8px_rgb(0_0_0/0.7)]">
         {[NAV[0], NAV[1], null, NAV[2], NAV[4]].map((n) => {
           if (!n) return <Link key="add" href="/add" aria-label="Add record" className="m-auto grid size-13 place-items-center rounded-full bg-yellow text-on-yellow transition-transform active:scale-95"><Plus size={26} strokeWidth={2.5} aria-hidden /></Link>;
           const [href, label, Icon] = n;

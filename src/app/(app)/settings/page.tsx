@@ -3,6 +3,7 @@ import { Download, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button, Dialog, Notice, Page, Pick, say, Section, Text, useBusy } from "@/components/ui";
+import { Appearance } from "@/components/appearance";
 import { Learning } from "@/components/learning";
 import { makeBackup, restoreBackup } from "@/lib/backup";
 import { today } from "@/lib/dates";
@@ -63,6 +64,8 @@ export default function SettingsPage() {
         </form>
         <p className="mt-2 text-sm text-soft">Records keep the currency they were made in. Totals only count your main currency.</p>
       </Section>
+
+      <Appearance />
 
       <Section card title="Backup">
         <p className="mb-4 max-w-[62ch]">Your records and bills live only in this browser. Clearing its data deletes them, so keep a backup file somewhere safe. It is not encrypted, so treat it like the bills themselves.</p>
