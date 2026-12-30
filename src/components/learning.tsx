@@ -1,5 +1,5 @@
 "use client";
-import { Check, say, Section, Tag, useBusy } from "@/components/ui";
+import { Check, say, Tag, useBusy } from "@/components/ui";
 import { commit, settingsOf, useDB } from "@/lib/store";
 import { filedByHand, lessonsOf, REPORT } from "@/lib/training";
 
@@ -24,7 +24,7 @@ export function Learning() {
   const names = filedByHand(db).length;
   const toggle = (learning: boolean) => { if (!busy) void run(async () => { await commit([{ table: "settings", put: { ...me, onboarded: true, learning } }]); say(learning ? "Learning from your bills is on" : "Learning from your bills is off"); }); };
   return (
-    <Section card title="What the reader has learned">
+    <>
       <p className="max-w-[62ch]">Each bill you save teaches the reader which amount was the total. Each category you pick teaches it where similar things go. This happens on your device, and your bills never leave it.</p>
       <div className="mt-4"><Check label="Learn from my bills and corrections" checked={on} onChange={toggle} /></div>
       {on && (
@@ -56,6 +56,6 @@ export function Learning() {
         <Score label="Rules and trained model" right={REPORT.test.together} of={REPORT.test.receipts} strong />
         <p className="text-sm text-soft">Trained on {REPORT.train.receipts} bills in {REPORT.languages} languages. {REPORT.photos.receipts} of the test bills were photos of real receipts, and it got {REPORT.photos.together} of those right. The rest were made by a computer. Handwritten bills will do worse.</p>
       </div>
-    </Section>
+    </>
   );
 }

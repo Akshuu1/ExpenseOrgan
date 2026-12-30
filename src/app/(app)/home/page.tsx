@@ -142,7 +142,7 @@ function Welcome() {
           <Button disabled={busy} onClick={() => start(true)}>Look around with sample records</Button>
         </div>
       </form>
-      <p className="mt-9 text-soft">Moving from another device? <LinkButton look="text" href="/settings">Restore a backup</LinkButton></p>
+      <p className="mt-9 text-soft">Moving from another device? <LinkButton look="text" href="/settings#backup">Restore a backup</LinkButton></p>
     </Page>
   );
 }

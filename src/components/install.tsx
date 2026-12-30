@@ -25,7 +25,7 @@ export function useInstall() {
     <Dialog title={`Put ${BRAND} on your phone`} onClose={() => setHelp(false)}>
       <ol className="space-y-3">{STEPS[way].map((s, i) => <li key={s} className="flex items-center gap-3.5"><span className="num grid size-9 shrink-0 place-items-center rounded-full bg-sky font-bold text-on-sky">{i + 1}</span>{s}</li>)}</ol>
       {/* On an iPhone the home screen app has a store of its own, apart from Safari's. */}
-      {way === "iphone" && (db.transactions.length + db.products.length > 0) && <div className="mt-5"><Notice>The app on your home screen starts empty. Download a backup here first, then restore it there. <LinkButton look="text" href="/settings">Go to Backup</LinkButton></Notice></div>}
+      {way === "iphone" && (db.transactions.length + db.products.length > 0) && <div className="mt-5"><Notice>The app on your home screen starts empty. Download a backup here first, then restore it there. <LinkButton look="text" href="/settings#backup" onClick={() => setHelp(false)}>Go to Backup</LinkButton></Notice></div>}
     </Dialog>
   );
   return { way, start, guide };

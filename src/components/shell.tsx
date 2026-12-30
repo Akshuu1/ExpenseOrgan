@@ -69,7 +69,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </Link>
           ))}
         </nav>
-        <p className="mt-auto flex gap-2.5 px-3 pt-6 pb-2 text-sm text-soft"><LockKeyhole size={17} className="mt-0.5 shrink-0" aria-hidden /><span>Stored only in this browser. <Link className="link" href="/settings">Make a backup</Link></span></p>
+        <p className="mt-auto flex gap-2.5 px-3 pt-6 pb-2 text-sm text-soft"><LockKeyhole size={17} className="mt-0.5 shrink-0" aria-hidden /><span>Stored only in this browser. <Link className="link" href="/settings#backup" onClick={(e) => { if (on("/settings")) { e.preventDefault(); location.hash = ""; location.hash = "backup"; } }}>Make a backup</Link></span></p>
       </aside>
 
       <div className="min-w-0 pb-28 lg:pb-0">
