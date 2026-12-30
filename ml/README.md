@@ -4,7 +4,7 @@ A bill holds many amounts. The model gives each one a chance of being the total,
 
 **Clues.** The words on the line, pairs of words, the kind of label, the place on the bill, the size among all amounts, how often it is printed, whether it equals the sum of the rows, subtotal plus tax, or cash less change, and what the written rules in `src/lib/parse.ts` chose. See `totalChoices` there.
 
-**Data.** 6,319 bills, read from pictures with their mistakes included. The first 1,004 are in 13 languages. `total-examples.json.gz` holds only the clues: no amounts, no pictures, and no word that was seen at fewer than 8 shops (or 8 bills, where the shop is not known). 3,116 are photos of real receipts and tickets; the others were made by a computer. Those are cleaner than life, so the results are always printed apart.
+**Data.** 6,744 bills, read from pictures with their mistakes included. The first 1,004 are in 13 languages. `total-examples.json.gz` holds only the clues: no amounts, no pictures, and no word that was seen at fewer than 8 shops (or 8 bills, where the shop is not known). 3,541 are photos of real receipts and tickets; the others were made by a computer. Those are cleaner than life, so the results are always printed apart.
 
 | Language | Bills | Kind | Source | Licence |
 |---|---|---|---|---|
@@ -25,10 +25,10 @@ A bill holds many amounts. The model gives each one a chance of being the total,
 | Mostly English | 999 | photos | mychen76/invoices-and-receipts_ocr_v1 | not stated |
 | English | 484 | made up, one layout | mychen76/invoices-and-receipts_ocr_v1 | not stated |
 | English | 750 | made up, 50 layouts | mathieu1256/FATURA2-invoices | not stated here |
-| Many: shops, fares, tolls, hotels, phone bills, flights | 803 | photos, read by the app's own reader | T0rl/ReceiptBench | MIT |
+| Many: shops, fares, tolls, hotels, phone bills, flights | 1,228, of them 397 from India | photos, read by the app's own reader | T0rl/ReceiptBench | MIT |
 | Mixed, no fixed structure | 1,500 | made up by `odd.ts`: chat lines, the total first or without a word, "450/-", labels after the amount, letters misread | our own | |
 
-Names without a link are datasets on Hugging Face. Bills whose true total is nowhere in the text were left out of the new sets, because no model can find it: for ReceiptBench 30 of 833. Two more were left out: Turkish (photos twice, a wrong answer, no licence) and Russian (only noisy black and white copies).
+Names without a link are datasets on Hugging Face. Bills whose true total is nowhere in the text were left out of the new sets, because no model can find it: for ReceiptBench 41 of 1,269. Two more were left out: Turkish (photos twice, a wrong answer, no licence) and Russian (only noisy black and white copies).
 
 The bills are split about 70 / 15 / 15 in every set. Where the shop is known, all its bills are in the same part. In CORD, the second set and the made-up ones it is not known, so a shop or a layout can be in two parts, which makes those results a little too good.
 
@@ -38,21 +38,25 @@ The bills are split about 70 / 15 / 15 in every set. Where the shop is known, al
 | validation | choosing the settings and how sure the model must be |
 | test | one honest measurement at the end |
 
-**Results on the 931 test bills**, after the settings were chosen on the validation bills. The right total was found on:
+**Results on the 975 test bills**, after the settings were chosen on the validation bills. The right total was found on:
 
 | | Bills | Rules alone | Rules and model |
 |---|---|---|---|
-| All | 931 | 654 (70%) | 880 (95%) |
-| Photos of real receipts | 458 | 332 (72%) | 425 (93%) |
-| Made-up bills | 473 | 322 (68%) | 455 (96%) |
+| All | 975 | 670 (69%) | 924 (95%) |
+| Photos of real receipts | 502 | 347 (69%) | 465 (93%) |
+| Made-up bills | 473 | 323 (68%) | 459 (97%) |
 
-ReceiptBench is the hardest and the closest to daily life: 102 of 113 (90%). The test part was opened a few times while clues were being added, but nothing was chosen by it.
+ReceiptBench is the hardest and the closest to daily life: 143 of 157 (91%). The test part was opened a few times while clues were being added, and some of its Indian tickets were among the misreadings that were looked at when rules were written, so read these results as slightly too good.
 
-When the model says it is at least 90% sure, which it is on 81% of the test bills, it is right on 749 of 754 (99%). In the finished app 4 of the 931 bills got a wrong total without any warning. Most languages other than English and Indonesian have only 3 to 15 test bills, too few for a percentage of their own. Arabic is the weakest (5 of 9): the reader itself often loses the amount.
+When the model says it is at least 90% sure, which it is on 80% of the test bills, it is right on 772 of 778 (99%). In the finished app 2 of the 975 bills got a wrong total without any warning. Most languages other than English and Indonesian have only 3 to 15 test bills, too few for a percentage of their own. Arabic is the weakest (5 of 9): the reader itself often loses the amount.
 
     node ml/train.mjs           # train, print train and validation
     node ml/train.mjs --test    # also open the test part
     node ml/train.mjs --save    # and write src/lib/total-model.json for the app
+
+**Real Indian bills.** The 397 from ReceiptBench are cab, bus, train and flight tickets, tolls, fuel and food. The app now finds the right total on 372 (94%), up from 333. Only 34 of them are in the test part (28 right). Most were saved from an app or a mail, and few are paper from a small shop.
+
+Item rows were checked on 134 photos of real medical wholesale invoices from Surat ([rajdeepsingh67/indian-pharmacy-invoices](https://huggingface.co/datasets/rajdeepsingh67/indian-pharmacy-invoices), CC BY 4.0). Of 257 medicines, 207 now come out with the right name and amount, up from 101. The rules were written while looking at these invoices, and all went to one buyer, so another shop's may do worse. They have no written-down totals, so they are not in the training data.
 
 `examples.ts` makes the data again from a list of readings with their true totals.
 

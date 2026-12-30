@@ -103,10 +103,10 @@ const TAX_TABLE = /(gst|tax|vat|hsn)\s*(summary|analysis|break\s*-?up|details)/i
 const WITHOUT_TAX = /exclu|before (tax|gst)|w\/?o (tax|gst)/i;
 const PAID = /^\W*(cash|visa|master|card|debit|credit|upi|gpay|phonepe|paytm|amount paid|paid|tender\w*|payment|tl|euro)\b/i;
 const CHANGE = /\bchange\b|balance (due|returned)/i;
-const STRONG_TOTAL = /^\W*(?:amount|amt)\.?\s*(?:\((?:rs\.?|inr|₹)\))?\s*[:=]\s*(?:rs\.?|inr|₹)?\s*\d|total\s*refund|refund\s*(?:amount|total|due)|grand\s*total|final\s*total|nett?\s*(payable|amount|total)|(amount|amt)\s*(payable|due)|total\s*(amount|amt|sales?|payable|due|fare|paid)|bill\s*(?:amount|total)|invoice\s*(?:total|value|amount|amt)|amount paid/i;
+const STRONG_TOTAL = /^\W*(?:amount|amt)\.?\s*(?:\((?:rs\.?|inr|₹)\))?\s*[:=]\s*(?:rs\.?|inr|₹)?\s*\d|total\s*refund|refund\s*(?:amount|total|due)|grand\s*total|final\s*total|\bto\s*pay\b(?=[\s:.₹]*\d)|nett?\W*(payable|amount|amt|total)|(amount|amt)\s*(payable|due)|total\s*(amount|amt|sales?|payable|due|fare|paid|bill)|bill\s*(?:amount|total)|invoice\s*(?:total|value|amount|amt)|amount paid|you paid\b|discounted fare/i;
 // Up to two scraps of misread background may stand before the word.
 const TOTAL = /^\W*(?:\d{1,2} item\(?s?\)?\s+)?(?:(?!sub|gst|vat|tax|qty|net)\w{1,3}(?:\W*[|:=\\-]\W*|\s{2,})){0,2}(?:t[o0.]t[ae][l1i]\b|montant\b(?!\s*(?:tva|ht))|gesamt|summe\b|importe\b)/i;
-const NOT_TOTAL = /total\s*(\d+\s*%|items?|qty|quantity|savings?|tax|c?s?gst|vat|discount|disc|units|pcs|saving)|item\s*count|qty\s*count|you saved|in words/i;
+const NOT_TOTAL = /total\s*(\d+\s*%|items?|qty|quantity|savings?|tax|c?s?gst|vat|discount|disc|units|pcs|saving|distance|(?:travel |wait(?:ing)? |ride )?time|duration|km)|item\s*count|qty\s*count|you saved|in words/i;
 const HEADER = /(\bservices?\s{2,}|\bmedicines?\s{2,}|\bdrug name|d[ie]scri?ption|particulars|item|product|goods|commodity|\bhsn\b)/i;
 const HEADER_NUM = /(qty|quantity|\bamt\b|rate|price|amount|mrp|total)/i;
 const FEE = /(?:serv(?:ice|\.)?|srv\.?) ?ch(?:arge|a?rgs?|g|\b)|freight|delivery|shipping|packing|packaging|loading|convenience fee|platform fee|handling/i;
@@ -116,7 +116,7 @@ const META = /gstin|invoice|bill no|receipt no|\b(?:(?:tele)?phone|mobile|mob)\b
 const SUMMING_UP = /^\W*(?:(?:tot(?:al)?\.? (?:qty|quantity|items?)|sub\W?t[o0][a-z0-9]{1,3}|item count|round(?:ing|ed)? ?(?:adj\w*|off)?|(?:no )?gst(?: \w{1,3}){0,2}(?: (?:amt|amount))?)\W*(?:rm)?[\d.,:\s@%-]*|(?:8|10)%対象.*)$/i;
 const NOT_BOUGHT = /^\W*(?:(?:rate|volume|density|quantity|qty|pump|nozzle)\b[^\d:]*:|(?:(?:no\.? of|total)\s+)?items?\s*[:(]\s*\d)|\b(ifsc|swift|micr|branch|bank name|upi ?id|jurisdiction|declaration|place of supply|reverse charge|e-?way|vehicle (?:no|number)|our risk|subject to|terms (?:&|and|of))\b|^\W*(?:state|a\/c|pin ?code)\b(?! bank)|^\W*(?:vehicle|policy ?holder|insured|patient|passenger|guest|student|consumer)\b[^:]*:/i;
 /** Card slips and tills print long reference numbers. Nothing on such a line is ever money. */
-const REFERENCE = /(op[eé]ration|op[eé]raci[oó]n|operazione|transaction|autori[sz]a\w*|authori[sz]ation|approval|auth|reference|ref|rrn|utr|txn|trans|terminal|merchant|batch|trace|stan|slip|member|token)\W{0,3}(num\w*|n[o°º]|nr|code|id|#|:)/iu;
+const REFERENCE = /(op[eé]ration|op[eé]raci[oó]n|operazione|transaction|autori[sz]a\w*|authori[sz]ation|approval|auth|reference|ref|rrn|utr|txn|trans|terminal|merchant|batch|trace|stan|slip|member|token)\W{0,3}(num\w*|n[o°º]|nr|code|id|#|:)|tot\s*:\s*0{3,}\d{4,}/iu;
 /** A row that is only the tax, printed among the things bought: "Taxes (GST 5%)  20.86". */
 const TAX_ROW = /^\W*(?:tax(?:es)?|[csi]?\s?gst|vat)\b[\s\d.%@()]*(?:(?:[csi]?gst|vat)\b[\s\d.%@()]*)?$/i;
 /** Tickets and trips have no bill number. The number printed on them does the same job. */
@@ -323,6 +323,53 @@ function parseItem(raw: string, hasHsn: boolean, decimals: boolean, rateFirst = 
   if (bare && (check || nums.length < 2 || !(DECIMAL.test(line) || nums.length > 3 || /\d\s?[x×]\s?₹?\s?\d/i.test(line)))) return null;
   const unit = tail.match(/\b(kg|gm|ltr|pack)/i)?.[1].toLowerCase() ?? "";
   return { description: tidy(name), qty, unit, unitPrice, total, serial: "", warrantyMonths: 0, check };
+}
+
+const EXPIRY = /^\(?(?:0?[1-9]|1[0-2])[/-](?:20)?\d{2}\)?$|^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[-/']?(?:20)?\d{2}$/i, PACK = /^\d{1,4}\s?[*xX×]\s?\d{1,4}\w*$|^\d{1,4}\s?'?S$|^\d{1,4}(?:ML|GM|MG|KG|G|L|LTR|TAB|CAP|STR|PCS?|NOS?)$/i;
+const CODE = /^(?=.*[A-Z])(?=.*\d)[A-Z0-9/-]{4,}$|^\d{4,}$/i; // a batch, an HSN code
+
+/**
+ * A row of a medical store or a wholesaler: "10  CAFIPAR TAB  5.00  3004  UNISO 1*10  05/24  210610576  17.30  12.36  123.60
+ * 117.42  12  7.05  131.52". Batch, expiry, pack and HSN are set aside, and then the three numbers are looked for of
+ * which one times the other is the third. Discount and tax printed on the row lead from there to what the row costs.
+ */
+function denseRow(raw: string, header: string): Omit<ExtractedItem, "kind" | "categoryId"> | null {
+  // "10+1" is ten and one free, "120.712.0" are two numbers that ran together, "30049079TELMIRIDE" a code and a name.
+  const cells = raw.replace(/\|/g, "  ").replace(/(?<![\d.])(\d{1,4})\s?\+\s?\d{1,3}(?![\d.])/g, " $1 ").replace(/(\d\.\d{2})(?=\d{1,2}\.\d)/g, "$1  ").replace(/(?<=\s|^)(\d{8}|\d{4})(?=[A-Z]{3})/g, "$1  ").replace(/(?<=\s|^)(\d{1,4})-(?=\s)/g, "$1").trim().split(/\s{2,}/).map((c) => c.trim()).filter(Boolean);
+  const words = cells.flatMap((c) => c.split(/\s+/));
+  if (!/\b(?:batch|exp|expiry|expdt|pack|packing)/i.test(header) || !words.some((w) => EXPIRY.test(w) || PACK.test(w)) || !words.some((w) => CODE.test(w))) return null;
+  const named = cells.map((c) => c.split(/\s+/).filter((w, i, all) => !EXPIRY.test(w) && !(i > 0 && PACK.test(w) && !/^\d+(?:mg|ml|gm?)$/i.test(w)) && !/^\d{4,}$/.test(w) && !(all.length === 1 && CODE.test(w))).join(" "));
+  const letters = (c: string) => c.match(/\p{L}/gu)?.length ?? 0;
+  const name = named.reduce((a, b) => (letters(b) > letters(a) ? b : a), "");
+  if (letters(name) < 3 || !isName(name)) return null;
+  const nums = words.filter((w) => !EXPIRY.test(w) && /^[₹]?\d[\d,]*(?:\.\d{1,4})?%?$/.test(w)).map((w) => ({ n: Number(w.replace(/[₹,%]/g, "")), point: w.includes(".") }));
+  const priced = nums.filter((x) => x.point && x.n > 0), rates = [0, ...nums.map((x) => x.n).filter((n) => n > 0 && n <= 50)];
+  const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.06, b * 0.0006);
+  const shown = (n: number) => priced.some((x) => near(x.n, n));
+  let best: { qty: number; price: number; total: number; score: number } | null = null;
+  for (const [i, q] of [...nums, { n: 1, point: true }].entries()) { // the last: one piece, with its quantity misread
+    if (!(q.n > 0 && q.n <= 10_000) || q.n % 1) continue;
+    for (const p of priced) {
+      if (p === q) continue;
+      const gross = q.n * p.n, others = priced.filter((x) => x !== p && x !== q);
+      const direct = others.some((x) => near(x.n, gross));
+      for (const off of rates) {
+        const net = gross * (1 - off / 100);
+        if (!direct && !(off && others.some((x) => near(x.n, net)))) continue;
+        for (const tax of [0, 5, 12, 18, 28]) {
+          const end = net * (1 + tax / 100);
+          if ((off || tax) && !others.some((x) => near(x.n, end))) continue;
+          if (tax && !nums.some((x) => x.n === tax || x.n * 2 === tax)) continue;
+          // The more of the row it explains, the better. Of two that explain the same, the quantity stands further left.
+          const score = (direct ? 2 : 0) + (off ? 1 : 0) + (tax ? 1 : 0) + (off && tax && shown(net) ? 1 : 0) + (q.point ? -1 : 0) - i * 0.01;
+          if (!best || score > best.score) best = { qty: q.n, price: p.n, total: end, score };
+        }
+      }
+    }
+  }
+  if (!best) return null;
+  const total = priced.map((x) => x.n).reduce((a, b) => (Math.abs(b - best!.total) < Math.abs(a - best!.total) ? b : a));
+  return { description: tidy(name.replace(/^\d{1,3}[.)]?\s+(?=\p{L}{2})/u, "")), qty: best.qty, unit: "", unitPrice: Math.round(best.price * 100), total: Math.round(total * 100), serial: "", warrantyMonths: 0, check: false };
 }
 
 /**
@@ -612,6 +659,8 @@ function totalChoices(lines: string[], signed: Set<number>, decimals: boolean, r
       if (all.length > 2) clues.add("a row of numbers");
       clues.add(`place:${Math.min(4, Math.floor((at / lines.length) * 5))}`);
       if (n % 100) clues.add("has paise");
+      if (/\b\d{6}\b\W*(?:,\s*india\b.*)?$|\b(?:nagar|road|sector|floor|district|dist|pin ?code|near|opp)\b/i.test(l)) clues.add("on an address");
+      if (n >= 10000_00 && n % 100 === 0 && l.includes(String(n / 100))) clues.add("a long number without a comma");
       // "Subtotal 50.00, Service 5.00, Tax 2.50, 57.50": whatever the words, the lines above lead to it.
       if (i === all.length - 1) for (let k = 2; k <= Math.min(5, past.length); k++) {
         const above = past.slice(-k);
@@ -697,6 +746,8 @@ const isThing = (s: string) => ownWords(s).length > 0 || (/\S\s+(?:cards?|books?
 /** A word standing where the shop's name or the thing's name was, so that no rule takes it for a label. */
 const OWN_LINE = /\b(?:cash|change|tax\w*|[csi]?gst|vat|total|amount|loyalty|points|redeem\w*|redemption|payment|paid|card|upi|tender\w*|balance|round\w*)\b/i;
 const PLAIN = "Qwvzq";
+/** "(inclusive of GST)" says what a price holds. It is not the tax itself. */
+const INCLUDED = /\binclu(?:sive|ded|ding|des)\b|\bincl\b/i;
 /** Stands for a space inside a name, so that "Dolo 650" cannot be cut into a name and a number. */
 const GLUE = "\ue000";
 const glue = (s: string) => s.replace(/\s+/g, GLUE);
@@ -822,7 +873,7 @@ function dropCodes(own: string[], lines: string[]) {
  * line ("56.00", "Subtotal 5.32", "Tax 61.32", "Total Due"), the sum has to prove it.
  */
 function pairLabels(own: string[], lines: string[]) {
-  const word = (l: string) => l.length < 40 && !/\d/.test(l.replace(/\d+(?:\.\d+)?\s*%/g, "")) && [STRONG_TOTAL, TOTAL, SUBTOTAL, TAX, FEE, DISCOUNT, CHANGE, /\b(?:due|balance|service)\b/i].some((re) => re.test(l)) && !(HEADER.test(l) && HEADER_NUM.test(l));
+  const word = (l: string) => l.length < 40 && !/\d/.test(l.replace(/\d+(?:\.\d+)?\s*%/g, "")) && [STRONG_TOTAL, TOTAL, SUBTOTAL, TAX, FEE, DISCOUNT, CHANGE, /\b(?:due|balance|service)\b/i, /^\W*(?:ticket|selected|trip|ride|final|offer|total|net|bus|cab)\s*(?:price|fare|charge)\W*$/i].some((re) => re.test(l)) && !INCLUDED.test(l) && !(HEADER.test(l) && HEADER_NUM.test(l));
   const number = (l: string) => /^[^\p{L}\d]*(?:\p{L}{1,3}\.?\s?)?\d[\d,]*(?:\.\d{2}|(?<=\d{3}))\s*\p{L}{0,4}\W*$/u.test(l) && !isCode(l) && amounts(l).length === 1;
   const kinds = lines.map((l) => (word(l) ? "L" : number(l) ? "N" : [STRONG_TOTAL, TOTAL, SUBTOTAL, TAX, FEE].some((re) => re.test(l)) && amounts(l.replace(/\d+(?:\.\d+)?\s*%/g, "")).length === 1 ? "B" : "-")).join("");
   if (!kinds.includes("L")) return;
@@ -850,6 +901,11 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
 
 function readBill(original: string, engine: Extraction["engine"], hint: string, model: TotalModel | undefined, trustNames: boolean, doubts: { rows: number; full: number }): Extraction {
   // No bill prints a line this long. Without a limit, a strange PDF could keep the app busy for minutes.
+  // "G.Amt 707.10 Ds.Amt 14.14 CGST Amt 41.58 Net Amt. 776.00": every label with its own amount, all on one line.
+  original = original.replace(/^(?:[ \t]*(?!(?:eur|usd|inr|rs|gbp|aed|sar|rm)\b)\p{L}[\p{L}.\/ ]{1,22}[:\s.]*\d[\d,]*\.\d{2}(?!\d)){3,}.*$/gimu, (l) => l.replace(/(\d\.\d{2})\s+(?=\p{L}.*\d)/gu, "$1\n"));
+  // "You have paid INR 5000  You saved INR 349" are two facts. And small or thin print turns ₹ into 天, T or F.
+  original = original.replace(/(\d)\s+(?=you (?:have )?saved\b)/gi, "$1\n");
+  if (/₹|\binr\b|\brs\b|gst|\bindia\b/i.test(original)) original = original.replace(/[天更き뀨](?=\s?\d)/g, "₹").replace(/(?<=(?:total|fare|price|amount|amt|fee|paid|cash|upi|bill|tax|taxes|charges?|\))\W*\s)[TFf#](?=\d[\d,]*(?:\.\d{1,2})?\s*$)/gm, "₹");
   const tidyText = plainDigits(splitJoined(original.replaceAll(GLUE, "").replace(/[^\n]{300}/g, "$&\n").replace(/(\d[.,]\d{2}) {3,}(?=(?:grand |net )?total\s+(?:₹|rs\.?)?\s?\d)/gi, "$1\n").replace(/^.*\|.*\|.*\|.*$/gm, (l) => l.replace(/^\s*\|\s*|\s*\|\s*$/g, "").replace(/\s*\|\s*/g, "    ")), engine).replace(/\b[I1l]NV[O0][I1l]CE\b/g, "INVOICE").replace(/天(?=\d)/g, original.includes("₹") ? "₹" : "$&")).replace(/([-/.]20\d{2})(?=\d{2}:\d{2})/g, "$1 ").replace(/(?<![\p{L}\d.,])0(?=[a-z]{2})(?!kg|gm|ml|mm|cm|pcs|nos|ltr|ff)/gu, "O").replace(/\b(TOTAL|AMOUNT)(?=(?:AED|SAR|QAR|KWD|BHD|OMR|USD|EUR|GBP|SGD|MYR|INR)\b)/g, "$1 ").replace(/\b([CSI]?GST|UTGST|VAT)(?=\d{1,2}(?:\.\d+)?\s*%)/gi, "$1 ").replace(/[\u3040-\u30ff\u3400-\u9fff](?: [\u3040-\u30ff\u3400-\u9fff]){2,}/g, (w) => w.replaceAll(" ", ""))
     // "899  89.9  809.1": the till dropped the last zero. A size in a name ("Kettle 1.5") has no number before it.
     .replace(/(?<=^|[\s₹(-])(\d[\d,]+\.\d)(?=\)?\s*$|\)?\s+[-(₹]{0,2}\d)|(?<=\d%?[ \t]+[-(₹]{0,2})(\d\.\d)(?=\)?\s*$|\)?\s+[-(₹]{0,2}\d)/gm, "$&0");
@@ -959,7 +1015,8 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
   const gstLines: number[] = [];
   const offs: number[] = [];
   let totalTax = 0;
-  const summaryAt = lines.findIndex((l, i) => i > headerAt && (SUBTOTAL.test(l) || STRONG_TOTAL.test(l) || (TOTAL.test(l) && !NOT_TOTAL.test(l)) || (TAX.test(l) && !/gstin/i.test(l) && amounts(l).length > 0 && (headerAt >= 0 || language !== "en"))) && lastAmount(l) !== undefined);
+  // "To Pay ₹4828.48" can also stand at the very top, over the things bought.
+  const summaryAt = lines.findIndex((l, i) => i > headerAt && !(/^\W*to\s*pay\b/i.test(l) && !lines.slice(headerAt + 1, i).some((x) => DECIMAL.test(x))) && (SUBTOTAL.test(l) || STRONG_TOTAL.test(l) || (TOTAL.test(l) && !NOT_TOTAL.test(l)) || (TAX.test(l) && !/gstin/i.test(l) && amounts(l).length > 0 && (headerAt >= 0 || language !== "en"))) && lastAmount(l) !== undefined);
   const tableAt = lines.findIndex((l, i) => i > Math.max(summaryAt, 0) && summaryAt >= 0 && TAX_TABLE.test(l) && !DECIMAL.test(l));
   const summary = summaryAt < 0 ? [] : lines.slice(summaryAt, tableAt < 0 ? undefined : tableAt).map(moneySide);
   let wide: number[] = []; // every number on a subtotal line that runs under the whole table
@@ -1009,7 +1066,7 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
   // --- line items ---
   const items: ExtractedItem[] = [];
   // A gas cylinder comes with a table of what was delivered. A meter reading does not.
-  const isUtility = bill.docType === "Utility bill" && !(bill.categoryId === "bills-utilities/gas" && headerAt >= 0 && /\b(?:qty|quantity)\b.*\b(?:rate|price)\b/i.test(lines[headerAt]));
+  const isUtility = bill.docType === "Utility bill" && !(headerAt >= 0 && own.slice(headerAt + 1).some((l) => denseRow(l, lines[headerAt]))) && !(bill.categoryId === "bills-utilities/gas" && headerAt >= 0 && /\b(?:qty|quantity)\b.*\b(?:rate|price)\b/i.test(lines[headerAt]));
   if (!isUtility) {
     const hasHsn = headerAt >= 0 && /hsn|sac/i.test(lines[headerAt]);
     // "Payment Details" and "Tax Summary" stand under the things bought, also where the total itself was not found.
@@ -1095,7 +1152,7 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
         used.add(n);
         continue;
       }
-      const it = solveRow(bodyOwn[n], hasHsn, qtyFirst, rateFirst) ?? (headerAt >= 0 ? tableRow(bodyOwn[n], hasHsn, rowDecimals, qtyFirst, rateFirst) : null) ?? parseItem(bodyOwn[n], hasHsn, rowDecimals, rateFirst);
+      const it = denseRow(own[headerAt + 1 + n], lines[headerAt] ?? "") ?? solveRow(bodyOwn[n], hasHsn, qtyFirst, rateFirst) ?? (headerAt >= 0 ? tableRow(bodyOwn[n], hasHsn, rowDecimals, qtyFirst, rateFirst) : null) ?? parseItem(bodyOwn[n], hasHsn, rowDecimals, rateFirst);
       if (!it) continue;
       // "Root Canal Sitting 1    1200.00" under the two columns "Treatment    Amount", the 1 is part of the name.
       const numbered = headerAt >= 0 && lines[headerAt].trim().split(/\s{2,}/).length === 2 && !COUNTED.test(lines[headerAt]) && bodyOwn[n].match(/^(.*\p{L}.*\s(\d{1,3}))(?:\s{2,}|\t|\s*\|\s*)[^\p{L}\d]*[\d,]+(?:\.\d{1,2})?\s*$/u);
@@ -1135,6 +1192,8 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
       else if (boughtCover) it.warrantyMonths = Number(w[1] ?? w[3]) * (/month/i.test(w[2] ?? w[4]) ? 1 : 12);
       // "Cash", "Change: Cash", "Tax Type", "Loyalty Points Redeemed": the bill speaking about itself, not a thing.
       if (/^\W*(?:\p{L}+\s+){0,2}(?:total|amt ?due|amount|balance|due|(?:vat|gst) ?inc\w*)\W*$/iu.test(it.description) && !FEE.test(it.description) && !TAX_ROW.test(l)) continue;
+      // "Near metro station gate no 7", "Ticket No 633", "Ticket Price": a number of something, or the total itself.
+      if (it.qty === 1 && /\b(?:gate|platform|ticket|seat|lane|plot|shop|house|flat|phone|mobile)\s*(?:no|number)\b[\W\d]*$|^\W*ticket price\W*$/i.test(it.description)) continue;
       if (OWN_LINE.test(it.description) && !TAX_ROW.test(l) && !FEE.test(it.description) && !isThing(it.description)) continue;
       items.push({ ...it, ...kind });
     }
@@ -1183,7 +1242,7 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
   const picked = pickTotal(summary, decimals, ...sums, tax, dearest);
   const idea = model?.(totalChoices(lines, withSign(tidyText, language, currency), decimals, picked, ...sums, tax), picked);
   // An amount that the bill itself calls a discount or a tax, and nowhere a total, is not what was paid.
-  const parts = new Set(lines.slice(headerAt + 1).filter((l) => DISCOUNT.test(l) || /you saved|savings?\b/i.test(l) || (TAX.test(l) && !TOTAL.test(l) && !STRONG_TOTAL.test(l))).flatMap(amounts));
+  const parts = new Set(lines.slice(headerAt + 1).filter((l) => DISCOUNT.test(l) || /you saved|savings?\b/i.test(l) || (TAX.test(l) && !INCLUDED.test(l) && !TOTAL.test(l) && !STRONG_TOTAL.test(l))).flatMap(amounts));
   const believed = idea && picked.total !== idea.total && parts.has(idea.total) && !printed.includes(idea.total) && !sums.some((n) => Math.abs(n - idea.total) <= 5) ? undefined : idea;
   // The model's own idea, and it is not certain: fill it in, but as a guess, so that a second reading gets its chance.
   const unsure = !!believed && !believed.sure && believed.total !== picked.total;
@@ -1253,6 +1312,12 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
       if (taxed(over(at)) && !tax) tax = over(at);
       items.splice(at);
     }
+  }
+  // No word for the total, but outside the rows stands what they add up to, or that rounded to the rupee.
+  if (!total && items.length && itemSum > 0 && items.every((i) => !i.check)) {
+    const rest = lines.filter((l, i) => i > headerAt && !denseRow(own[i] ?? l, lines[headerAt] ?? "") && !(items.length === 1 && l.includes(items[0].description))).flatMap(amounts);
+    const paid = [itemSum, itemSum - discount + tax].flatMap((sum) => rest.filter((n) => n % 100 === 0 && Math.abs(n - sum) <= 100 || n === sum))[0];
+    if (paid) [total, certainty.total] = [paid, items.length > 1 ? "labelled" : "guess"];
   }
   const largest = Math.max(0, ...lines.filter((l) => DECIMAL.test(l) && !REFERENCE.test(l)).flatMap(amounts));
   if (!total && items.length) {

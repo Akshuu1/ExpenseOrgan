@@ -109,7 +109,20 @@ describe("money off", () => {
       expect(x).toMatchObject({ total: 169900, merchant: "STARMART", date: "2023-12-21", period: "" });
     }
     expect(bill(heads, "").items).toHaveLength(1);
-    expect(bill(heads, "").issues.join(" ")).toMatch(/compare/);
+    expect(bill(heads, "")).toMatchObject({ total: 169900, certainty: { total: "guess" } }); // not the 1,700 that was handed over
+  });
+  it("reads the rows of a medical store, where batch, expiry and pack stand between name and price", () => {
+    const heads = "Asha Medico\nTAX INVOICE\nQty.  Disc Product    Disc.  HSN  Mfg. Pack  Exp.  BatchNo.    MRP  Rate  Amount  Taxable  GST% GST Amt.  Net Amt.\n";
+    const rows = "3    NOVAPAR P TAB    5.00  3004  UNIX 1*10  07/27  210810754    22.70  16.2100    48.63  46.20  12  2.77  51.74\n10+1    CEFODEX 0.3 TAB    5.00  3004  UNIX 1*10  05/28  210610576    17.30  12.3600  123.60  117.42  12  7.05  131.52\n";
+    const x = parseBill(`${heads}${rows}13    Total Item:2    Total Qty.:13    172    163\nTax Type    Amount  CGST  SGST  Net Amt.  Others  183.00`, "ocr", "", modelWith());
+    expect(x.items.map((i) => [i.description, i.qty, i.total])).toEqual([["NOVAPAR P TAB", 3, 5174], ["CEFODEX 0.3 TAB", 10, 13152]]);
+    expect(x.total).toBe(18300);
+  });
+  it("reads the price of a ticket and what was paid for a flight", () => {
+    const total = (t: string) => parseBill(t, "ocr", "", modelWith()).total / 100;
+    expect(total("redBus Ticket\nTicket Number: TU64800339 PNR No: LNBP56B\nTravels\nStar Travels\nTicket Price\nRs. 1570.0\n(inclusive of GST)\nBoarding Point\nCoimbatore")).toBe(1570);
+    expect(total("SkyTrip\nCheck-in: 15 kgs (1 piece only) per adult\nYou have paid INR 5000  You saved INR 349\nDIGI YATRA")).toBe(5000);
+    expect(total("Agency\nG.Amt 707.10 Ds.Amt 14.14 CGST Amt 41.58 SGST Amt 41.58 IGST Amt 0.00 Net Amt. 776.00")).toBe(776);
   });
   it("still sells things whose name sounds like an offer", () => {
     expect(full("Item    Qty    Rate    Amount\nSale Banner    1    250.00    250.00\nMembership Card    1    100.00    100.00\nTotal    350.00")).toMatchObject({ total: 350, off: 0, items: [["Sale Banner", 1, 250], ["Membership Card", 1, 100]] });
