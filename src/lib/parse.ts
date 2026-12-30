@@ -90,9 +90,11 @@ export function findPartDate(line: string): { date: string; dayMonth: string } |
 }
 
 const GSTIN = /\b\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d][ZX][A-Z\d]\b/; // the X is for bills that print it half hidden, "07BGUPD3647XXXX"
-const SUBTOTAL = /sub[\s-]*total|^\W*(?:items?|food|beverages?) total\b|taxable (value|amount)|total before tax|^\W*gross(?:\s+(?:total|amount|amt|value))?\W*(?:rs\.?|₹)?\s*[\d,.]+\s*$/i;
+const SUBTOTAL = /sub[\s-]*total|^\W*(?:items?|food|beverages?) total\b|taxable (value|amount)|^\W*taxable\W*(?:rs\.?|₹)?\s*[\d,.]+\s*$|total before tax|^\W*gross(?:\s+(?:total|amount|amt|value))?\W*(?:rs\.?|₹)?\s*[\d,.]+\s*$/i;
 const TAX = /\b(c\s?gst|s\s?gst|i\s?gst|ut\s?gst|cess|vat|gst|total tax|tax amount)\b|^\W*(sales\s*)?tax(?:es)?\b(?!\s*(invoice|id|no|code|reg))/i;
 const DISCOUNT = /\b(discount|coupon|promo|concession|rebate)\b/i;
+/** Words for a price cut that a thing could also be called by. The sums have to agree before a row is taken for one. */
+const MONEY_OFF = /%|\b(?:off|less|offers?|member\w*|sav(?:e|ed|ings?)|schemes?|loyalty|redeem\w*|cash ?back|vouchers?|festive|sale|deal|benefit|flat|disc)\b/i;
 const ROUND = /round(ed|ing)?[\s-]*off|rounding|round\s*adj/i;
 const TAX_TABLE = /(gst|tax|vat|hsn)\s*(summary|analysis|break\s*-?up|details)/i; // repeats amounts already counted
 const WITHOUT_TAX = /exclu|before (tax|gst)|w\/?o (tax|gst)/i;
@@ -104,7 +106,7 @@ const TOTAL = /^\W*(?:\d{1,2} item\(?s?\)?\s+)?(?:(?!sub|gst|vat|tax|qty|net)\w{
 const NOT_TOTAL = /total\s*(\d+\s*%|items?|qty|quantity|savings?|tax|c?s?gst|vat|discount|disc|units|pcs|saving)|item\s*count|qty\s*count|you saved|in words/i;
 const HEADER = /(\bservices?\s{2,}|\bmedicines?\s{2,}|\bdrug name|d[ie]scri?ption|particulars|item|product|goods|commodity|\bhsn\b)/i;
 const HEADER_NUM = /(qty|quantity|\bamt\b|rate|price|amount|mrp|total)/i;
-const FEE = /serv(?:ice|\.)? ?ch(?:arge|a?rgs?|g)|freight|delivery|shipping|packing|packaging|loading|convenience fee|platform fee|handling/i;
+const FEE = /(?:serv(?:ice|\.)?|srv\.?) ?ch(?:arge|a?rgs?|g|\b)|freight|delivery|shipping|packing|packaging|loading|convenience fee|platform fee|handling/i;
 const META = /gstin|invoice|bill no|receipt no|\b(?:(?:tele)?phone|mobile|mob)\b\s*(?:no\b|number\b|num\b|[.:]|\+|\(?\d{4,})|ph[.:]|tel[.:]|email|\S@\S|www\.|address|order (no|id)|customer|fssai|\bpan\b|cin[.:]|date(?!s\b)|time|cashier|\btrans[.:]|terminal|table no|state code|consumer|account no|ship to|bill to/i;
 /** Bank details, addresses and small print. They hold numbers, but nobody bought them. */
 /** The summing up at the foot of a bill, which can look like a row: "Total Qty  2  101.76". */
@@ -287,10 +289,13 @@ function parseItem(raw: string, hasHsn: boolean, decimals: boolean, rateFirst = 
     const weight = Number(tail.match(/(?:^|\s)(\d{1,3}\.\d{3})(?!\d)/)?.[1] ?? 0);
     const rate = weight ? nums.find((p) => Math.abs(weight * p - total) <= 1) : undefined;
     if (rate) [qty, unitPrice, found] = [weight, rate, true];
+    // "899.00  89.90  809.10": a price, money off, and what is left. Also where the till rounds the last one.
+    const left = nums[0] - (nums[1] ?? 0);
+    if (!found && nums.length === 3 && nums[1] > 0 && left > 0 && Math.abs(left - total) <= (total % 100 ? 2 : 99)) [unitPrice, found] = [nums[0], true];
     // "2  80.00  10.00  150.00": the third number is money off this row.
     for (let i = 0; i < nums.length - 2 && !found; i++) for (let j = i + 1; j < nums.length - 1 && !found; j++) {
       const off = (nums[i] / 100) * nums[j] - total;
-      if (nums[i] > 0 && nums[i] <= 1000_00 && nums[i] % 100 === 0 && off > 0 && nums.some((n, k) => k !== i && k !== j && k < nums.length - 1 && Math.abs(n - off) <= 1)) [qty, unitPrice, found] = [nums[i] / 100, nums[j], true];
+      if (nums[i] > 0 && nums[i] <= 1000_00 && nums[i] % 100 === 0 && off > 0 && nums.some((n, k) => k !== i && k !== j && k < nums.length - 1 && Math.abs(n - off) <= (total % 100 ? 1 : 99))) [qty, unitPrice, found] = [nums[i] / 100, nums[j], true];
     }
     // "2  350.00  10  630.00": the third number is the percentage taken off.
     for (let i = 0; i < nums.length - 3 + 1 && !found; i++) {
@@ -300,7 +305,7 @@ function parseItem(raw: string, hasHsn: boolean, decimals: boolean, rateFirst = 
     if (!found && nums.at(-2) === total) found = true; // the same amount twice is one piece
     check = !found;
   }
-  if (bare && (check || nums.length < 2 || !(DECIMAL.test(line) || /\d\s?[x×]\s?₹?\s?\d/i.test(line)))) return null;
+  if (bare && (check || nums.length < 2 || !(DECIMAL.test(line) || nums.length > 3 || /\d\s?[x×]\s?₹?\s?\d/i.test(line)))) return null;
   const unit = tail.match(/\b(kg|gm|ltr|pack)/i)?.[1].toLowerCase() ?? "";
   return { description: tidy(name), qty, unit, unitPrice, total, serial: "", warrantyMonths: 0, check };
 }
@@ -386,7 +391,7 @@ function tableRow(raw: string, hasHsn: boolean, decimals: boolean, qtyFirst = fa
       if (!ends.length) continue;
       const e = ends.reduce((a, b) => (b.cost < a.cost ? b : a));
       for (let p = first; p <= last; p++) if (p !== q && p !== v && p < v) for (const price of cols[p].options)
-        if (Math.abs(qty * price.n - value.n) <= Math.max(1, qty * 0.5)) offer(qty, price.n, e.total, e.tax, cols[q].unit, start + value.cost + price.cost + e.cost + (qtyFirst && p < q ? 1 : 0) + ((rateFirst || cols[p].n === 1) && qty >= 100 && cols[p].whole && cols[p].n < 100 ? 0.5 : 0));
+        if (Math.abs(qty * price.n - value.n) <= Math.max(1, qty * 0.5)) offer(qty, price.n, e.total, e.tax, cols[q].unit, start + (!cols[q].whole && !cols[q].unit && price.n === 100 ? 1 : 0) + value.cost + price.cost + e.cost + (qtyFirst && p < q ? 1 : 0) + (rateFirst && q < p ? 1 : 0) + ((rateFirst || cols[p].n === 1) && qty >= 100 && cols[p].whole && cols[p].n < 100 ? 0.5 : 0));
       // The rate was misread, but value, tax and total prove each other, so the rate follows from them.
       if (cols[q].unit && e.tax > 0 && q < v - 1 && Number.isInteger(value.n / qty)) offer(qty, value.n / qty, e.total, e.tax, cols[q].unit, 3 + start + value.cost + e.cost);
     }
@@ -397,7 +402,7 @@ function tableRow(raw: string, hasHsn: boolean, decimals: boolean, qtyFirst = fa
     if (p === q || !(value > 0) || cols[q].n > 10_000) continue;
     const others = cols.flatMap((c, i) => (i === p || i === q || i === last ? [] : c.options.map((o) => ({ n: o.n, i }))));
     for (const off of [{ n: 0, i: -1 }, ...others]) for (const on of [{ n: 0, i: -2 }, ...others])
-      if (off.i !== on.i && off.n < value && Math.abs(value - off.n + on.n - end.n) <= 2) offer(cols[q].n, price.n, end.n, on.n, cols[q].unit, (cols[q].whole ? 0 : 0.6) + price.cost + end.cost + (off.n ? 0.2 : 0) + (on.n ? 0.2 : 0) + q * 0.05);
+      if (off.i !== on.i && off.n < value && Math.abs(value - off.n + on.n - end.n) <= 2) offer(cols[q].n, price.n, end.n, on.n, cols[q].unit, (cols[q].whole ? 0 : 0.6) + price.cost + end.cost + (off.n ? 0.2 : 0) + (on.n ? 0.2 : 0) + q * 0.05 + ((rateFirst && q < p) || (qtyFirst && p < q) ? 1 : 0));
   }
   if (!best) return null;
   const row = best as { qty: number; price: number; total: number; tax: number; unit: string };
@@ -449,7 +454,7 @@ function moneySide(l: string): string {
  * Choose the total by evidence, not by one word. Every line that could be the total votes for its
  * amount, and so do cash minus change, subtotal plus tax, and the sum of the rows.
  */
-function pickTotal(lines: string[], decimals: boolean, fromSubtotal: number, fromRows: number, tax: number): { total: number; sure: boolean } {
+function pickTotal(lines: string[], decimals: boolean, fromSubtotal: number, fromRows: number, tax: number, dearest = 0): { total: number; sure: boolean } {
   const votes = new Map<number, { points: number; kinds: Set<string>; at: number }>();
   const vote = (n: number, points: number, kind: string, at: number) => {
     if (!(n > 0)) return;
@@ -477,12 +482,13 @@ function pickTotal(lines: string[], decimals: boolean, fromSubtotal: number, fro
     if (kind === "paid") paid = n;
     const points = kind === "paid" ? 1.5 : 3 + (/grand|final|net|round|inclu|payable|due/i.test(l) ? 1 : 0);
     // Where the bill prints paise, "8600" is probably 86.00 with a faded point.
-    if (decimals && !DECIMAL.test(l) && n >= 100_00) {
+    // Not when that is less than a price on the bill: there the till rounds the last amount to whole rupees.
+    if (decimals && !DECIMAL.test(l) && n >= 100_00 && n / 100 >= dearest * 0.7) {
       vote(n, points * 0.4, kind, at);
       vote(Math.round(n / 100), points * 0.7, kind, at);
     } else vote(n, points, kind, at);
   }
-  const support = (n: number, target: number, kind: string, points: number) => target > 0 && Math.abs(n - target) <= 5 && vote(n, points, kind, votes.get(n)!.at);
+  const support = (n: number, target: number, kind: string, points: number) => target > 0 && Math.abs(n - target) <= (n % 100 ? 5 : 99) && vote(n, points, kind, votes.get(n)!.at);
   for (const n of [...votes.keys()]) {
     support(n, fromSubtotal, "sum", 2.5);
     if (Math.abs(n - fromRows) <= 5 || Math.abs(n - fromRows - tax) <= 5) support(n, n, "rows", 2.5);
@@ -688,13 +694,17 @@ export function parseBill(original: string, engine: Extraction["engine"] = "ocr"
 
 function readBill(original: string, engine: Extraction["engine"], hint: string, model: TotalModel | undefined, trustNames: boolean, doubts: { rows: number; full: number }): Extraction {
   // No bill prints a line this long. Without a limit, a strange PDF could keep the app busy for minutes.
-  const tidyText = plainDigits(splitJoined(original.replaceAll(GLUE, "").replace(/[^\n]{300}/g, "$&\n").replace(/(\d[.,]\d{2}) {3,}(?=(?:grand |net )?total\s+(?:₹|rs\.?)?\s?\d)/gi, "$1\n").replace(/^.*\|.*\|.*\|.*$/gm, (l) => l.replace(/^\s*\|\s*|\s*\|\s*$/g, "").replace(/\s*\|\s*/g, "    ")), engine).replace(/\b[I1l]NV[O0][I1l]CE\b/g, "INVOICE").replace(/天(?=\d)/g, original.includes("₹") ? "₹" : "$&")).replace(/([-/.]20\d{2})(?=\d{2}:\d{2})/g, "$1 ").replace(/(?<![\p{L}\d.,])0(?=[a-z]{2})(?!kg|gm|ml|mm|cm|pcs|nos|ltr|ff)/gu, "O").replace(/\b(TOTAL|AMOUNT)(?=(?:AED|SAR|QAR|KWD|BHD|OMR|USD|EUR|GBP|SGD|MYR|INR)\b)/g, "$1 ").replace(/\b([CSI]?GST|UTGST|VAT)(?=\d{1,2}(?:\.\d+)?\s*%)/gi, "$1 ").replace(/[\u3040-\u30ff\u3400-\u9fff](?: [\u3040-\u30ff\u3400-\u9fff]){2,}/g, (w) => w.replaceAll(" ", ""));
+  const tidyText = plainDigits(splitJoined(original.replaceAll(GLUE, "").replace(/[^\n]{300}/g, "$&\n").replace(/(\d[.,]\d{2}) {3,}(?=(?:grand |net )?total\s+(?:₹|rs\.?)?\s?\d)/gi, "$1\n").replace(/^.*\|.*\|.*\|.*$/gm, (l) => l.replace(/^\s*\|\s*|\s*\|\s*$/g, "").replace(/\s*\|\s*/g, "    ")), engine).replace(/\b[I1l]NV[O0][I1l]CE\b/g, "INVOICE").replace(/天(?=\d)/g, original.includes("₹") ? "₹" : "$&")).replace(/([-/.]20\d{2})(?=\d{2}:\d{2})/g, "$1 ").replace(/(?<![\p{L}\d.,])0(?=[a-z]{2})(?!kg|gm|ml|mm|cm|pcs|nos|ltr|ff)/gu, "O").replace(/\b(TOTAL|AMOUNT)(?=(?:AED|SAR|QAR|KWD|BHD|OMR|USD|EUR|GBP|SGD|MYR|INR)\b)/g, "$1 ").replace(/\b([CSI]?GST|UTGST|VAT)(?=\d{1,2}(?:\.\d+)?\s*%)/gi, "$1 ").replace(/[\u3040-\u30ff\u3400-\u9fff](?: [\u3040-\u30ff\u3400-\u9fff]){2,}/g, (w) => w.replaceAll(" ", ""))
+    // "899  89.9  809.1": the till dropped the last zero. A size in a name ("Kettle 1.5") has no number before it.
+    .replace(/(?<=^|[\s₹(-])(\d[\d,]+\.\d)(?=\)?\s*$|\)?\s+[-(₹]{0,2}\d)|(?<=\d%?[ \t]+[-(₹]{0,2})(\d\.\d)(?=\)?\s*$|\)?\s+[-(₹]{0,2}\d)/gm, "$&0");
   const language = hint || findLanguage(tidyText) || "en";
   const { code: currency, guess: guessed } = findCurrency(tidyText, language);
   const signless = currency === "INR" || !currency ? tidyText : dropSigns(language === "ja" ? tidyText.replace(/\\(?=\d)/g, "").replace(/(?<=\d)\s?[※軽*]/g, "") : tidyText);
   const text = joinCents(plainGroups(plainDecimals(spaceOut(signless, language)), currency));
   const cash = (n: number) => money(n, currency || "INR");
-  const decimals = (text.match(/\d\.\d{2}(?!\d)/g)?.length ?? 0) >= 3;
+  // A till that prints "89.9" drops zeros everywhere, so its "1499" is 1,499 rupees and not a 14.99 that lost its point.
+  const short = original.match(/(?<![\d.,])\d[\d,]*\.\d(?=\)?(?:\s|$))/g)?.length ?? 0, full = original.match(/\d\.\d{2}(?![\d.])/g)?.length ?? 0;
+  const decimals = (text.match(/\d\.\d{2}(?!\d)/g)?.length ?? 0) >= 3 && !(short > 0 && short >= full);
   // Two copies, line by line: the bill's own words to show, and an English one for the rules to read.
   const own = text.split(/\r?\n/).map((l) => l.replace(/\t/g, "  ").trim().replace(/(?<!\S)\p{Lu}(?: \p{Lu}){3,}(?!\S)/gu, (w) => w.replaceAll(" ", ""))).filter(Boolean); // "S U M M E"
   const lines = own.map((l) => joinThousands(toEnglish(datesToEnglish(l, language), language).trim(), language));
@@ -811,6 +821,13 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
     }
   }
   tax = gstLines.reduce((a, b) => a + b, 0) || totalTax;
+  // "Less 10%  89.90" or "Offer  89.90" says nothing by itself, but 899.00 less 89.90 is the 809.10 printed below.
+  if (!discount) for (const [i, l] of summary.entries()) {
+    const n = Math.abs(lastAmount(l) ?? 0);
+    if (!n || !MONEY_OFF.test(l) || [SUBTOTAL, STRONG_TOTAL, TOTAL, TAX, REFERENCE, PAID].some((re) => re.test(l))) continue;
+    const from = summary.slice(0, i).map((x) => lastAmount(x) ?? 0), to = summary.slice(i + 1).map((x) => lastAmount(x) ?? 0);
+    if (from.some((a) => a > n && to.some((b) => b > 0 && Math.abs(a - n - b) <= 99))) { discount = n; break; }
+  }
   // "Sub-Total  51  32898  5127.84  38025.84": the value before tax is the subtotal, not the last number.
   const before = tax ? wide.find((n) => n < subtotal && Math.abs(n + tax - subtotal) <= 100) : undefined;
   if (before) subtotal = before;
@@ -832,7 +849,7 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
     const end = summaryAt < 0 ? lines.length : summaryAt;
     // "Qty Rate Amount": then in "1  290  290.00" the 1 is the quantity.
     const [qtyAt, rateAt] = headerAt < 0 ? [-1, -1] : [/\b(?:qty|quantity|nights?)\b/i, /\b(?:rate|price|mrp)\b/i].map((re) => lines[headerAt].search(re));
-    const qtyFirst = qtyAt >= 0 && rateAt > qtyAt, rateFirst = rateAt >= 0 && qtyAt > rateAt;
+    const qtyFirst = qtyAt >= 0 && rateAt > qtyAt, rateFirst = rateAt >= 0 && qtyAt > rateAt && !/\b(?:rate|price)\b/i.test(lines[headerAt].slice(qtyAt)); // not "MRP  Qty  Rate"
     const body = lines.slice(headerAt + 1, end);
     const bodyOwn = pinNames(own.slice(headerAt + 1, end).map((l) => (headerAt < 0 ? l : withoutBatch(joinName(keepSize(l), lines[headerAt]), lines[headerAt]))), headerAt < 0 ? "" : lines[headerAt]);
     // Without a heading over the rows, everything down to the last number, date or address above the first price is the
@@ -841,7 +858,7 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
     const headEnd = headerAt >= 0 ? -1 : body.findLastIndex((l, i) => (priceAt < 0 || i < priceAt) && (/\b(?:invoice|inv|bill|receipt|order|token)\.?\s*(?:no|number|id|#)|\bdate\b|gstin|fssai|cashier|(?:phone|ph|tel|mob|mobile|contact)\b[^\p{L}]*\d{3}/iu.test(l) || GSTIN.test(l) || !!findDate(l)));
     // Paise in the tax lines say nothing about rows that are all in whole rupees.
     const priced = body.filter((l) => /\d\s*$/.test(l) && /\p{L}/u.test(l));
-    const rowDecimals = decimals && (language !== "en" || priced.length < 1 || body.some((l) => DECIMAL.test(l) && !DISCOUNT.test(l) && !TAX.test(l) && !ROUND.test(l)));
+    const rowDecimals = decimals && (language !== "en" || priced.length < 1 || body.some((l) => DECIMAL.test(l) && !DISCOUNT.test(l) && !MONEY_OFF.test(l) && !TAX.test(l) && !ROUND.test(l)));
     const leads: number[] = []; // the number each row starts with: a quantity, or only 1, 2, 3
     let above: { qty: number; price: number } | null = null; // "6 x 0.90" printed over the row it explains
     const used = new Set<number>();
@@ -889,12 +906,14 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
       }
       // Bottles brought back and price cuts sit among the rows as minus amounts: "-2.00 A" or "0.25-".
       const minus = l.match(/\p{L}.*?(?:-\s?(\d+\.\d{2})|(\d+\.\d{2})\s?-)\s*[A-Z]?$/u);
-      if (minus && items.length + n > 0) {
-        discount += toPaise(minus[1] ?? minus[2]);
+      // The same in whole rupees or with a comma, where the words say it is money off: "10% OFF  -1,297.00".
+      const cutBy = !minus && items.length > 0 && (MONEY_OFF.test(l) || DISCOUNT.test(l)) ? l.match(/\p{L}.*\s[-(]\s?(?:₹|rs\.?)?\s?(\d[\d,]*(?:\.\d{1,2})?)\)?\s*$/iu) : null;
+      if ((minus || cutBy) && items.length + n > 0) {
+        discount += toPaise(cutBy?.[1] ?? minus![1] ?? minus![2]);
         continue;
       }
       // "Diwali Discount  100.00" among the rows of a bill without a subtotal: money off, not a thing.
-      const off = items.length > 0 && !REFERENCE.test(l) ? l.match(/(?:discount|disc\.?|rebate|concession|coupon|promo)\W*(?:@?\s*\d+(?:\.\d+)?\s*%\W*)?\s(?:₹|rs\.?)?\s*([\d,]+(?:\.\d{1,2})?)\s*$/i) : null;
+      const off = items.length > 0 && !REFERENCE.test(l) ? l.match(/(?:discount|disc\.?|rebate|concession|coupon|promo)\W*(?:@?\s*\d+(?:\.\d+)?\s*%\W*)?\s[-(\s]*(?:₹|rs\.?)?\s*([\d,]+(?:\.\d{1,2})?)\s*\)?\s*$/i) : null;
       if (off && amounts(off[1]).length) {
         discount += toPaise(off[1]);
         certainty.discount = "labelled";
@@ -913,6 +932,9 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
       // "Root Canal Sitting 1    1200.00" under the two columns "Treatment    Amount", the 1 is part of the name.
       const numbered = headerAt >= 0 && lines[headerAt].trim().split(/\s{2,}/).length === 2 && !COUNTED.test(lines[headerAt]) && bodyOwn[n].match(/^(.*\p{L}.*\s(\d{1,3}))(?:\s{2,}|\t|\s*\|\s*)[^\p{L}\d]*[\d,]+(?:\.\d{1,2})?\s*$/u);
       if (numbered && it.qty === Number(numbered[2])) Object.assign(it, { description: tidy(numbered[1]), qty: 1, unitPrice: it.total });
+      // Under "Rate  Qty  Disc  Net" the row "499  2  99.80  898.20" is 2 pieces for 499.
+      const [one, two] = amounts(l.replace(/^.*\p{L}\S*/u, ""));
+      if (rateFirst && it.qty > 1 && Math.abs(it.qty * it.unitPrice - it.total) > 100 && one === it.qty * 100 && two === it.unitPrice && two % 100 === 0) Object.assign(it, { qty: two / 100, unitPrice: one });
       if (!isName(it.description)) {
         // Many tills print the name above or below the price.
         const at = [n - 1, n + 1].find((i) => nameOn(i));
@@ -980,7 +1002,8 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
   const charges = summary.filter((l) => FEE.test(l) && !TAX.test(l)).reduce((a, l) => a + (amountAfter(l, FEE) ?? 0), 0);
   const taxInside = language !== "en" && currency !== "INR"; // shelf prices abroad mostly include the tax
   const sums = [subtotal ? (taxInside ? subtotal : subtotal - discount + tax + roundOff + charges) : 0, items.reduce((a, i) => a + i.total, 0) - discount + roundOff] as const;
-  const picked = pickTotal(summary, decimals, ...sums, tax);
+  const dearest = Math.max(0, ...lines.filter((l) => DECIMAL.test(l) && !REFERENCE.test(l) && !PAID.test(l)).flatMap(amounts));
+  const picked = pickTotal(summary, decimals, ...sums, tax, dearest);
   const believed = model?.(totalChoices(lines, decimals, picked, ...sums, tax), picked);
   // The model's own idea, and it is not certain: fill it in, but as a guess, so that a second reading gets its chance.
   const unsure = !!believed && !believed.sure && believed.total !== picked.total;
@@ -991,6 +1014,17 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
   let total = bare && !beforeTax && !(finalOne && bare.total === printed[0]) ? bare.total : picked.total;
   if (total) certainty.total = unsure && total === believed?.total ? "guess" : "labelled";
   if (decimals && subtotal % 100 === 0 && total && Math.abs(subtotal / 100 - total) <= 100) subtotal /= 100; // its point was lost
+  // "10% OFF  89.90" or "Membership  89.90" under a shirt for 899.00, and 809.10 to pay: money off, whatever it is called.
+  const rowsSum = items.reduce((a, i) => a + i.total, 0);
+  const leads = (sum: number) => [sum + tax, sum].some((n) => Math.abs(n - discount + roundOff - total) <= 100);
+  if (total && items.length > 1 && !leads(rowsSum)) {
+    const k = items.findLastIndex((i, at) => at > 0 && i.qty === 1 && i.total > 100 && leads(rowsSum - 2 * i.total) && (at === items.length - 1 || MONEY_OFF.test(i.description)));
+    if (k > 0) {
+      discount += items[k].total;
+      certainty.discount = "labelled";
+      items.splice(k, 1);
+    }
+  }
   // A row cannot cost far more than the whole bill. Either its decimal point was lost, or it is not a row.
   if (total) for (const i of [...items]) {
     if (i.total <= (total + discount) * 1.5 || !(picked.sure || (decimals && i.total % 100 === 0))) continue;

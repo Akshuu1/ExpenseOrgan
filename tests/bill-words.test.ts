@@ -59,6 +59,35 @@ describe("names that look like something else", () => {
   });
 });
 
+describe("money off", () => {
+  const top = "Trend Wear\nMG Road, Pune\nBill No: TW-551\nDate: 27/12/2026\n";
+  const full = (body: string) => { const x = parseBill(top + body, "pdf-text"); return { total: x.total / 100, off: x.discount / 100, items: x.items.map((i) => [i.description, i.qty, i.total / 100]), issues: x.issues }; };
+  it("does not sell the discount, whatever the shop calls it", () => {
+    for (const name of ["Less 10%", "10% OFF", "Flat 10% Off", "Offer", "Membership 10%", "Member Discount", "Savings", "Coupon SAVE10", "Less Discount"])
+      for (const [price, off, pay] of [["899.00", "89.90", "809.10"], ["899", "89.9", "809"], ["899", "-89.9", "809.1"]])
+        expect(full(`Item    Qty    Rate    Amount\nCotton Shirt    1    ${price}    ${price}\n${name}    ${off}\nNet Payable    ${pay}`)).toEqual({ total: Number(pay), off: 89.9, items: [["Cotton Shirt", 1, 899]], issues: [] });
+  });
+  it("reads a discount column, also where the till drops zeros or rounds", () => {
+    for (const row of ["1    899.00    89.90    809.10", "1    899    89.9    809.1", "1 899 89.9 809.1"])
+      for (const pay of ["809.10", "809.1", "809"])
+        expect(full(`Item    Qty    MRP    Disc    Amount\nCotton Shirt    ${row}\nNet Payable    ${pay}`)).toEqual({ total: Number(pay), off: 0, items: [["Cotton Shirt", 1, 809.1]], issues: [] });
+    expect(full("Item Qty Rate Disc Amount\nCotton Shirt 1 899 89.9 809\nNet Payable 809")).toEqual({ total: 809, off: 0, items: [["Cotton Shirt", 1, 809]], issues: [] });
+    expect(full("Cotton Shirt\n1    899    89.9    809.1\nNet Payable    809").items).toEqual([["Cotton Shirt", 1, 809.1]]);
+  });
+  it("keeps whole rupees whole beside prices like 89.9", () => {
+    expect(full("Item    Rate    Qty    Disc    Net\nBed Sheet    1499    2    1499    1499\nLunch Box    499    2    99.8    898.2\nKurti    899    1    89.9    809.1\nRound Off    -0.30\nTotal    3206")).toMatchObject({ total: 3206, items: [["Bed Sheet", 2, 1499], ["Lunch Box", 2, 898.2], ["Kurti", 1, 809.1]], issues: [] });
+  });
+  it("does not sell the taxable value", () => {
+    expect(full("Item    Qty    Rate    Amount\nCotton Shirt    1    899.00    899.00\nDiscount (10%)    (89.90)\nTaxable    770.57\nCGST 2.5%    19.26\nSGST 2.5%    19.26\nNet Payable    809.10")).toEqual({ total: 809.1, off: 89.9, items: [["Cotton Shirt", 1, 899]], issues: [] });
+  });
+  it("still sells things whose name sounds like an offer", () => {
+    expect(full("Item    Qty    Rate    Amount\nSale Banner    1    250.00    250.00\nMembership Card    1    100.00    100.00\nTotal    350.00")).toMatchObject({ total: 350, off: 0, items: [["Sale Banner", 1, 250], ["Membership Card", 1, 100]] });
+  });
+  it("adds the service charge and tax after a discount", () => {
+    expect(full("1 Lemon Tea    290.00\n1 Rice Bowl    710.00\nDiscount 10%    -100.00\nNet Total:    900.00\nSrv Ch    45.00\nTAX    94.50\nTOTAL:    1039.50").total).toBe(1039.5);
+  });
+});
+
 describe("categories by name", () => {
   it("knows book shops and home services, but not a booking", () => {
     const of = (m: string) => classifyBill(m, "").categoryId;

@@ -1,4 +1,5 @@
-name: Check and deploy
+# Vercel builds and deploys every push to main by itself. This only checks the code.
+name: Check
 on:
   push:
     branches: [main]
@@ -18,21 +19,4 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
-        env:
-          NEXT_PUBLIC_BASE_PATH: ${{ github.event.repository.private && ' ' || format('/{0}', github.event.repository.name) }}
       - run: npm run typecheck
-      - if: github.ref == 'refs/heads/main' && !github.event.repository.private
-        uses: actions/upload-pages-artifact@v3
-        with: { path: out }
-
-  # GitHub Pages is free only for public repositories, so this waits until the repo is public.
-  deploy:
-    needs: check
-    if: github.ref == 'refs/heads/main' && !github.event.repository.private
-    runs-on: ubuntu-latest
-    permissions: { pages: write, id-token: write }
-    environment: { name: github-pages, url: "${{ steps.pages.outputs.page_url }}" }
-    concurrency: { group: pages, cancel-in-progress: true }
-    steps:
-      - id: pages
-        uses: actions/deploy-pages@v4

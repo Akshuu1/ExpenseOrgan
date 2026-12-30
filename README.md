@@ -28,7 +28,7 @@ The build is a folder of plain files, so any static host works.
 
 - **Vercel** (works with a private repo): import the repo and press Deploy. The settings are already in `vercel.json`. Each push to `main` then goes live by itself.
 - **Cloudflare Pages** (works with a private repo): import the repo. Build command `npm run build`, output folder `out`.
-- **GitHub Pages** (free only for public repos): make the repo public, then choose Settings, Pages, Source: GitHub Actions. The workflow in this repo does the rest.
+- **GitHub Pages** serves the site under `/<repo-name>`: build with `NEXT_PUBLIC_BASE_PATH=/<repo-name>`, then publish `out`.
 
 ## How it works
 
