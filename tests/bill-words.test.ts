@@ -117,6 +117,8 @@ describe("money off", () => {
     const x = parseBill(`${heads}${rows}13    Total Item:2    Total Qty.:13    172    163\nTax Type    Amount  CGST  SGST  Net Amt.  Others  183.00`, "ocr", "", modelWith());
     expect(x.items.map((i) => [i.description, i.qty, i.total])).toEqual([["NOVAPAR P TAB", 3, 5174], ["CEFODEX 0.3 TAB", 10, 13152]]);
     expect(x.total).toBe(18300);
+    const again = parseBill(`${heads}${rows.replace("CEFODEX 0.3 TAB", "ROZUTOR ASP 10 CAP")}Tax Type    Amount  CGST  SGST  Net Amt.    Amount  Discount  CGST+SGST/IGST  Others  183.00`, "ocr", "", modelWith());
+    expect([again.total, again.discount, again.items.map((i) => i.categoryId)]).toEqual([18300, 0, ["health-personal-care/pharmacy", "health-personal-care/pharmacy"]]);
   });
   it("reads the price of a ticket and what was paid for a flight", () => {
     const total = (t: string) => parseBill(t, "ocr", "", modelWith()).total / 100;
@@ -154,5 +156,44 @@ describe("categories by name", () => {
   it("files cleaning work under repairs and leaves cleaning goods alone", () => {
     expect(["AC Deep Cleaning", "Gas Leak Check", "Sofa Cleaning"].map((n) => classifyItem(n).categoryId)).toEqual(Array(3).fill("home-living/repairs"));
     expect(classifyItem("Toilet Cleaning Liquid").categoryId).not.toBe("home-living/repairs");
+  });
+
+  it("reads the shopkeeper's 1515/- also when the slash was taken for a 1", () => {
+    const x = parseBill("Sharma Kirana Store\nMain Bazaar, Kota\nNo.827    Date 12/3/2026\nParticulars    Qty  Rate    Amount\nAtta 5 kg    3  245  7351-\nSwitch Board    3 260  7801-\nTOTAL    15151-", "ocr", "", modelWith());
+    expect([x.total, x.items.map((i) => [i.qty, i.total])]).toEqual([151500, [[3, 73500], [3, 78000]]]);
+    expect(parseBill("Gupta Store\nNotebook    3  60  185/-\nShirt    2  350  700/-\nTotal Rs.    88S/-", "ocr", "", modelWith()).total).toBe(88500);
+  });
+
+  it("keeps a handwritten row whose rate cannot be read, when the amounts make the total", () => {
+    const bill = (last: string) => parseBill(`Verma General Store\nNo.224    Date 14/11/2026\nParticulars    Qty  Rate    Amount\nSamosa    3 15  45/-\nSwitch Board    260  260/-\nLED Bulb    4  710  440/-\nPaint Brush    4 SS  220/-\nTOTAL    ${last}/-`, "ocr", "", modelWith());
+    expect(bill("965").items.map((i) => [i.description, i.qty, i.unitPrice / 100, i.total / 100])).toEqual([["Samosa", 3, 15, 45], ["Switch Board", 1, 260, 260], ["LED Bulb", 4, 110, 440], ["Paint Brush", 4, 55, 220]]);
+    expect(bill("975").issues.length).toBeGreaterThan(0);
+  });
+
+  it("reads a purchase bill between two shops, with GST in its own column", () => {
+    const x = parseBill("PURCHASE BILL\nTo: Krishna General Store\nFrom: Asha Limited\nInvoice No: BILL/2024-25/48285    Date: 2024-06-29\nS.N Item    Qty  Rate    GST  Total\nSOAP 75    28  188    18%  6228\nTea Gold 500g    41  237.65    55  10230.83\nOrange Juice    37  211.68    12÷  8772.02\nTOTAL    Rs.25230.85", "ocr", "", modelWith());
+    expect([x.merchant, x.total, x.items.map((i) => i.qty), x.issues]).toEqual(["Asha Limited", 2523085, [28, 41, 37], []]);
+  });
+
+  it("knows a handwritten 4 that was read as A or H, when the row proves it", () => {
+    const x = parseBill("City Hall Store\nNo.102    Date 20/3/2026\nParticulars    Qty    Rate    Amount\nPaneer    2  360  720.00\nBesan    3  9s  285.00\nBiscuit    H  25  100.00\nGhee 1 ltr    A  620  2H80.00\nTotat    3585.00", "ocr", "", modelWith());
+    expect([x.total, x.items.map((i) => [i.description, i.qty, i.total / 100]), x.issues]).toEqual([358500, [["Paneer", 2, 720], ["Besan", 3, 285], ["Biscuit", 4, 100], ["Ghee 1 ltr", 4, 2480]], []]);
+  });
+
+  it("lets quantity, rate and total settle what the pen left unclear", () => {
+    const read = (rows: string, total: string) => parseBill(`Sharma Traders\nDate 417126\nParticulars    Qty    Rate    Amount\n${rows}\nTotal    ${total}`, "ocr", "", modelWith());
+    const x = read("Soap    4 25  106\nRice    3 1605  495\nGhee    40    120\nTea    85    85", "800");
+    expect([x.date, x.items.map((i) => [i.description, i.qty, i.total / 100])]).toEqual(["2026-07-04", [["Soap", 4, 100], ["Rice", 3, 495], ["Ghee", 3, 120], ["Tea", 1, 85]]]);
+    // One digit of the total was lost, and every row multiplies out: the sum goes in, with a word about it.
+    const y = read("Soap    1  360  360\nWater    2  25    50", "4\\0");
+    expect([y.total, y.issues.length > 0]).toEqual([41000, false]);
+    const z = read("Soap    1  360  360\nWater    2  25    50", "40");
+    expect([z.total, z.issues.length > 0]).toEqual([41000, true]);
+    expect(read("Soap    1  360  360\nWater    2  25    50", "440").total).toBe(44000); // may be a charge we did not see, so it stays
+  });
+
+  it("reads a handwritten Hindi bill even where a name is a scrawl", () => {
+    const x = parseBill("मोहन किराना स्टोर\nस्टेशन रोड, जयपुर\nदिनांक 1215/26\nविवरण    मात्रा    दर    राशि\nचावल    4  360  1440/-\nसोना    40    40/-\n4 25    100/-\n31dd  2 180    36/-\nकुल    1940/-", "ocr", "hi", modelWith());
+    expect([x.date, x.total, x.items.map((i) => [i.qty, i.total / 100]), x.items[2].description]).toEqual(["2026-05-12", 194000, [[4, 1440], [1, 40], [4, 100], [2, 360]], "Item 3 (name not clear)"]);
   });
 });

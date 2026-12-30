@@ -127,7 +127,7 @@ const ADDRESS = /\b(road|rd|street|st|nagar|floor|sector|layout|cross|main|colon
 const REFUND = /^\W*(?:(?:tax|gst|sales?)\s+)?(?:credit\s*(?:note|memo)|refund|(?:sales?\s*)?return)(?:\s*(?:note|memo|receipt|slip|voucher|invoice))?\s*(?:$|(?:no|number|id|date|#)\b|[:#])|^\W*(?:total\s*refund(?:ed)?|refund(?:ed)?\s*(?:amount|total|due))\b.*\d|^\W*(?:(?:facture d.)?avoir|gutschrift|nota de cr[eé]dito|nota di credito|creditnota)\s*(?:$|n\W|nr|\d|:)/iu;
 const CREDIT_NO = /(?:credit\s*(?:note|memo)|refund|return)\s*(?:receipt|slip|voucher)?\s*(?:no|number|id|#)\s*[.:#-]*\s*([A-Z0-9][A-Z0-9/-]*\d[A-Z0-9/-]*)/i;
 const AGAINST = /(?:against|original|orig\.?|ref(?:erence|\.)?|for)\s*(?:tax\s*)?(?:invoice|inv|bill|receipt|order)\s*(?:no|number|num|id|#)?\s*[.:#-]*\s*([A-Z0-9][A-Z0-9/-]*\d[A-Z0-9/-]*)/i;
-const GENERIC = /^(credit\s*(note|memo)|refund(\s*(note|receipt|slip|voucher))?|sales?\s*return|service\s*invoice|tax\s*invoice|invoice|bill|cash\s*(memo|bill)|receipt|retail invoice|original.*|duplicate.*|estimate|welcome.*|bill of supply|.*for recipient.*|(?:order|bill|payment) (?:summary|details)|(?:recharge|payment|order|transaction|booking) (?:successful|confirmed|completed|placed|receipt)|fee receipt|paid to|(?:your )?(?:trip|ride) (?:receipt|summary|details)|your (?:receipt|order|bill|invoice))$/i;
+const GENERIC = /^(credit\s*(note|memo)|refund(\s*(note|receipt|slip|voucher))?|sales?\s*return|service\s*invoice|tax\s*invoice|invoice|bill|cash\s*(memo|bill)|receipt|retail invoice|original.*|duplicate.*|estimate|welcome.*|purchase\s*(?:bill|invoice)|bill of supply|.*for recipient.*|(?:order|bill|payment) (?:summary|details)|(?:recharge|payment|order|transaction|booking) (?:successful|confirmed|completed|placed|receipt)|fee receipt|paid to|(?:your )?(?:trip|ride) (?:receipt|summary|details)|your (?:receipt|order|bill|invoice))$/i;
 
 /** The number of the company in the register, printed behind its name: "(519537-X)". */
 const REG_NO = /(?<=\p{L}.*?)[\s(]*(?:(?:co\.?\s*)?(?:reg|no)\.?\s*:?\s*)?\b[\dIl]{5,7}\s?[-·~]?\s?[A-Z]\b\)?(?:\s*\([A-Z]{2,4}\))?\s*$|(?<=\p{L}.*?)\s*\((?:\d{5,7}|GST)[^)]*\)?\s*$/iu;
@@ -166,6 +166,9 @@ function findMerchant(lines: string[], raw: string[]): { value: string; how: Cer
     const brand = alias && tidy(hasWord(alias[1]) ? alias[1] : raw[i + 1] ?? "");
     if (brand && hasWord(brand) && !META.test(brand) && !GENERIC.test(brand)) return { value: nameCase(brand), how: "labelled" };
     if (/^\W*paid to\W*$/i.test(l) && hasWord(raw[i + 1] ?? "")) return { value: nameCase(tidy(raw[i + 1])), how: "labelled" };
+    // "PURCHASE BILL", "To: Krishna Stores", "From: Emami Limited": a bill passed from one shop to another.
+    const from = i < 8 && raw.slice(0, 8).some((x) => /^\W*to\s*:/i.test(x)) && raw.slice(0, 8).some((x) => /^\W*(?:(?:purchase|sales?|tax|cash|credit)\s*)?(?:bill|invoice)\W*$/i.test(x)) ? raw[i].match(/^\W*(?:from|supplier|vendor)\s*:\s*(\p{L}.{2,})$/iu) : null;
+    if (from) return { value: nameCase(tidy(from[1].split(/\s{2,}/)[0])), how: "labelled" };
     const m = l.match(/(?:sold by|seller|merchant|billed by|^\W*(?:restaurant|store|shop|hotel|hospital|pharmacy)(?: name)?)\s*[:\-]\s*(?=\p{L})(.+)/iu);
     if (m && /[a-z]{3}/i.test(m[1])) return { value: nameCase(tidy(m[1])), how: "labelled" };
   }
@@ -893,6 +896,124 @@ function pairLabels(own: string[], lines: string[]) {
   }
 }
 
+/**
+ * "Tea Gold 500g   41  237.65  5%  10230.83", also with the 5% read as "55" or the rate printed without its paise.
+ * Taken only when quantity x rate plus a GST rate that this column begins with makes the amount.
+ */
+function gstRow(l: string): PenRow | null {
+  const m = l.match(/^(?:\W*\d{1,3}[.)]?\s+)?(\p{L}.*?)\s{2,}(?:\d{4,8}\s+)?(\d{1,4})\s+(?:₹|rs\.?|r5\.)?\s?(\d[\d,]*(?:\.\d{2})?)\s+(\d{1,2}\S{1,2}|\d{1,3})\s+(?:₹|rs\.?|r5\.)?\s?(\d[\d,]*(?:\.\d{2})?)$/iu);
+  if (!m) return null;
+  const qty = Number(m[2]), unitPrice = toPaise(m[3]), total = toPaise(m[5]), slack = m[3].includes(".") ? 1 : 50;
+  const fits = qty > 0 && RATES.some((r) => m[4].startsWith(String(r)) && Math.abs(qty * unitPrice * (1 + r / 100) - total) <= qty * slack * (1 + r / 100) + slack);
+  return fits ? { description: tidy(m[1]), qty, unitPrice, total, check: false } : null;
+}
+
+const LOOKS: Record<string, string> = { A: "4", H: "4", S: "5", s: "5", I: "1", l: "1", O: "0", o: "0", B: "8", Z: "2", z: "2", G: "6", b: "6", g: "9", q: "9", T: "7", "\\": "1", "|": "1" };
+/** "2H80.00" is 2480 and "4\\0" is 410. In paise, or 0 when it is no number. */
+const penDigit = (w: string) => { const n = [...w].map((c) => LOOKS[c] ?? c).join("").replace(/,/g, ""); return /^\d{1,6}(?:\.\d{2})?$/.test(n) ? n : ""; };
+const penNumber = (w: string) => toPaise(penDigit(w) || "0");
+
+/** The same number but for one digit: read wrong, left out or read twice. */
+function oneSlip(a: string, b: string): boolean {
+  if (a.length > b.length) [a, b] = [b, a];
+  if (b.length - a.length > 1) return false;
+  return [...b].some((_, i) => b.slice(0, i) + b.slice(i + 1) === (a.length === b.length ? a.slice(0, i) + a.slice(i + 1) : a));
+}
+
+type PenRow = Pick<ExtractedItem, "description" | "qty" | "unitPrice" | "total" | "check">;
+/**
+ * Pen on paper: a rate, a quantity or an amount in the table may be misread. Each row offers the amount as written and
+ * quantity x rate. If one choice, and only one, makes the bill's total to the paisa, that is what the bill says:
+ * "Paint Brush  4  SS  220/-" is 4 at 55, and "Biscuit  4  25  106" is 100.
+ */
+type PenTable = { name: string; count: number; rate: number; cells: number; options: { amount: number; cost: number }[] }[];
+/** The rows between the heading and the first line of the summary. Null when one of them has no amount to go by. */
+function penTable(lines: string[], own: string[]): PenTable | null {
+  const table: PenTable = [];
+  for (const [i, line] of lines.entries()) {
+    if (TOTAL.test(line) || STRONG_TOTAL.test(line) || SUBTOTAL.test(line) || TAX.test(line) || DISCOUNT.test(line) || PAID.test(line) || SUMMING_UP.test(line)) break;
+    // The name may be missing or a scrawl: "4  55  220/-", "31dd  2  180  360/-". The numbers still count.
+    const l = own[i].trim(), m = l.match(/^(?:\d{1,2}[.)]\s+)?((?=\S*[\p{L}\p{M}])\S.*?)\s{2,}(\S.*)$/u) ?? (/^[^\p{L}]*$/u.test(l.replace(/\s*\/[-=]\s*$/, "")) && l.split(/\s+/).length > 1 ? [l, "", l] : null);
+    const cells = m?.[2].replace(/\s*\/[-=]\s*$/, "").split(/\s+/).map((c) => c.replace(/^(?:₹|rs\.?)/i, "").replace(/^\D+(?=\d)/, "")) ?? [];
+    const amount = penNumber(cells.at(-1) ?? "");
+    const rate = penNumber(cells.at(-2) ?? ""), count = cells.length > 2 ? penNumber(cells.at(-3)!) / 100 : 0;
+    const product = Number.isInteger(count) && count > 0 && count < 1000 ? count * rate : 0;
+    if (!m || !(amount || product)) return null;
+    const proved = product === amount || (!product && rate > 0 && amount % rate === 0 && amount / rate <= 50);
+    const name = tidy(m[1]);
+    table.push({ name: (name.match(/\p{L}/gu)?.length ?? 0) > 1 ? name : "", count, rate, cells: cells.length, options: [...(amount ? [{ amount, cost: proved ? 0 : 1 }] : []), ...(product && product !== amount ? [{ amount: product, cost: 2 }] : [])] });
+  }
+  return table.length && table.length <= 14 ? table : null;
+}
+
+/** See above: the one choice of amounts that makes the total. */
+function rowsToTotal(table: PenTable, total: number): PenRow[] | null {
+  let best: { cost: number; pick: number[] } | null = null, same = false;
+  const go = (at: number, sum: number, cost: number, pick: number[]) => {
+    if (sum > total || (best && cost > best.cost)) return;
+    if (at === table.length) {
+      if (sum !== total) return;
+      same = !!best && best.cost === cost;
+      best = { cost, pick };
+      return;
+    }
+    for (const o of table[at].options) go(at + 1, sum + o.amount, cost + o.cost, [...pick, o.amount]);
+  };
+  go(0, 0, 0, []);
+  if (!best) {
+    // All rows but one are right. What the total leaves for that one must be a multiple of its rate, and one digit away from
+    // what was read: "2  140  28" under a total that asks for 280.
+    const rest = table.reduce((a, t) => a + t.options[0].amount, 0);
+    const fits = table.flatMap((t, i) => {
+      const need = total - rest + t.options[0].amount;
+      return t.options[0].cost && t.rate && need > 0 && need % t.rate === 0 && need / t.rate <= 50 && oneSlip(String(need / 100), String(t.options[0].amount / 100)) ? [{ cost: 3, pick: table.map((x, k) => (k === i ? need : x.options[0].amount)) }] : [];
+    });
+    if (fits.length === 1) best = fits[0];
+  }
+  if (!best || same) return null;
+  return (best as { pick: number[] }).pick.map((amount, i) => {
+    const { name, count, rate, cells } = table[i], each = amount / rate;
+    // The rate that the quantity asks for, next to the one that was read: "710" for 110.
+    const should = count > 0 && Number.isInteger(count) && amount % count === 0 ? String(amount / count / 100) : "", read = String(rate / 100);
+    const close = oneSlip(should, read);
+    const qty = cells === 1 ? 1 : rate && Number.isInteger(each) && each > 0 && each <= 50 && !(close && count !== each) ? each : should && (close || (!rate && count < 100)) ? count : 0;
+    return { description: name || `Item ${i + 1} (name not clear)`, qty: qty || 1, unitPrice: amount / (qty || 1), total: amount, check: !qty };
+  });
+}
+
+/**
+ * Pen on paper, under "Qty  Rate  Amount": a 4 that looks like an A or an H. "A  95  380" is 4 x 95, so there the letter
+ * is put right only when quantity x rate then makes the amount. And "Totat    358S" at the foot is the total.
+ */
+function penDigits(text: string): string {
+  const lines = text.split("\n"), head = lines.findIndex((l) => /\b(?:qty|quantity|मात्रा|नग)(?!\p{L})/iu.test(l) && /(?:\b(?:rate|price|amount|amt)\b|राशि|दर|रकम)/iu.test(l));
+  if (head < 0) return text;
+  for (let i = head + 1; i < lines.length; i++) {
+    const m = lines[i].match(/^(.*?\p{L}.*?\s{2,})(\S.*)$/u), end = lines[i].match(/(\/[-=])?\s*$/)![0];
+    if (!m) continue;
+    const cells = m[2].slice(0, m[2].length - end.length).trim().split(/\s+/), read = cells.map(penDigit);
+    if (cells.length === 1 && /^\W*(?:g(?:rand|\.)?\s*)?[TtJjIF][oO0a][tTfl][aoO0][lLtiI1]\W*$/.test(m[1]) && /\d/.test(cells[0]) && read[0]) lines[i] = `Total    ${read[0]}${end}`;
+    else if (cells.length === 3 && read.every(Boolean) && cells.some((c) => /\p{L}/u.test(c)) && Number(read[0]) > 0 && Math.abs(Number(read[0]) * Number(read[1]) - Number(read[2])) < 0.01) lines[i] = `${m[1]}${read.join("  ")}${end}`;
+  }
+  return lines.join("\n");
+}
+
+/** Pen on paper: "1515/-" is often read as "15151-", ten times too much, and "1885/-" as "188S/-". */
+function penAmounts(text: string): string {
+  text = text.replace(/(?<=\s|₹|[Rr]s\.?)\d[\dSOB]{1,6}(?=\s?(?:\/[-=]|\.\d{2})[ \t]*$)/gm, (n) => n.replace(/S/g, "5").replace(/O/g, "0").replace(/B/g, "8"));
+  text = penDigits(text);
+  // "Date 2218126" or "1215/26": a stroke of 22/8/26 was taken for a 1. Only when it can be cut in one way.
+  text = text.replace(/((?:\bdate|\bdt|दिनांक|तारीख)\s*[.:]*\s*)(\d{1,2}(?:\s*\/\s*)?\d{1,5}(?:\s*\/\s*)?\d{2,4})(?![\d/])/giu, (all, word: string, n: string) => {
+    const digits = n.replace(/\s/g, "");
+    if (digits.split("/").length > 2 || (digits.length < 6 && !digits.includes("/"))) return `${word}${digits}`;
+    const cuts = [1, 2].flatMap((d) => [1, 2].map((m) => digits.match(new RegExp(`^(\\d{${d}})[1/](\\d{${m}})[1/](2\\d|202\\d)$`)))).filter((c) => c && Number(c[1]) > 0 && Number(c[1]) < 32 && Number(c[2]) > 0 && Number(c[2]) < 13);
+    return cuts.length === 1 ? `${word}${cuts[0]![1]}/${cuts[0]![2]}/${cuts[0]![3]}` : all;
+  });
+  // One such ending can be anything ("Sector 31-"). Two amounts at the end of a row are the shopkeeper's habit.
+  const slash = /(?<=[ \t]|₹|rs\.?)(\d[\d,]*)[1lI|](?=[-=][ \t]*$)/gim, seen = text.match(slash)?.length ?? 0;
+  return seen && seen + (text.match(/\d\s?\/[-=]/g)?.length ?? 0) >= 2 ? text.replace(slash, "$1/") : text;
+}
+
 export function parseBill(original: string, engine: Extraction["engine"] = "ocr", hint = "", model?: TotalModel): Extraction {
   const doubts = { rows: 0, full: 0 };
   const first = readBill(original, engine, hint, model, false, doubts);
@@ -906,6 +1027,7 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
   // No bill prints a line this long. Without a limit, a strange PDF could keep the app busy for minutes.
   // "G.Amt 707.10 Ds.Amt 14.14 CGST Amt 41.58 Net Amt. 776.00": every label with its own amount, all on one line.
   original = original.replace(/^(?:[ \t]*(?!(?:eur|usd|inr|rs|gbp|aed|sar|rm)\b)\p{L}[\p{L}.\/ ]{1,22}[:\s.]*\d[\d,]*\.\d{2}(?!\d)){3,}.*$/gimu, (l) => l.replace(/(\d\.\d{2})\s+(?=\p{L}.*\d)/gu, "$1\n"));
+  original = penAmounts(original);
   // "You have paid INR 5000  You saved INR 349" are two facts. And small or thin print turns ₹ into 天, T or F.
   original = original.replace(/(\d)\s+(?=you (?:have )?saved\b)/gi, "$1\n");
   if (/₹|\binr\b|\brs\b|gst|\bindia\b/i.test(original)) original = original.replace(/[天更き뀨](?=\s?\d)/g, "₹").replace(/(?<=(?:total|fare|price|amount|amt|fee|paid|cash|upi|bill|tax|taxes|charges?|\))\W*\s)[TFf#](?=\d[\d,]*(?:\.\d{1,2})?\s*$)/gm, "₹");
@@ -1031,6 +1153,7 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
     else if (ROUND.test(l) && !/total/i.test(l)) roundOff = /\(\s*-|-\s*(₹|rs\.?)?\s*\d/i.test(l) ? -Math.abs(n) : n;
     else if (/total tax|tax amount|total\s*(c?s?gst|vat)/i.test(l)) totalTax ||= n;
     else if (NOT_TOTAL.test(l)) continue;
+    else if ((l.match(/\b(?:amount|cgst|sgst|igst|taxable|net|others?|discount)\b/gi)?.length ?? 0) > 3 && amounts(l).length < 2) continue; // the headings of a tax table
     else if (DISCOUNT.test(l)) offs.push(Math.abs(n));
     else if (WITHOUT_TAX.test(l)) subtotal ||= n;
     else if (STRONG_TOTAL.test(l) || TOTAL.test(l)) continue; // weighed in pickTotal
@@ -1188,6 +1311,8 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
       it.description = fixSpelling(it.description.replaceAll(GLUE, " "));
       const kind = classifyItem(it.description, bill.categoryId);
       // A name we do not know, but the tax code beside it says what it is: 99 is a service, 1 to 24 are food.
+      // "ROZUCOR 10 CAP" at a medical store is a strip of capsules, not something for the head.
+      if (/\b(?:tabs?|caps?|tablets?|capsules?|syp|syrup|susp|inj(?:ection)?|drops?|oint(?:ment)?|sachets?|strips?)\b/i.test(it.description) && (/pharmacy/.test(bill.categoryId) || (hasHsn && /(?:\s|\|)(?:300[34]|2106)(?:\d{2}){0,2}(?=[\s|])/.test(l)) || denseRow(own[headerAt + 1 + n], lines[headerAt] ?? ""))) Object.assign(kind, { categoryId: "health-personal-care/pharmacy", kind: "consumable" });
       // Frames and lenses, by their tax code or by the shop: "Titan Dash Fsv" at Titan Eye+ is no watch.
       const glasses = (hasHsn && /(?:\s|\|)90(?:01|03|04)(?:\d{2}){0,2}(?=[\s|])/.test(l)) || (/\boptic\w*|\beye ?(?:wear|care)?\b|lenskart/i.test(merchant.value) && kind.categoryId.startsWith("shopping-fashion/"));
       if (glasses && !/watch|sun ?glass/i.test(it.description)) Object.assign(kind, { categoryId: "health-personal-care/medical", kind: "product" });
@@ -1276,6 +1401,14 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
       items.splice(k, 1);
     }
   }
+  // By hand, "410" can be read as "40". When every row multiplies out and their sum has one digit more or less, it is the sum.
+  const table = headerAt >= 0 && !isUtility ? penTable(lines.slice(headerAt + 1), own.slice(headerAt + 1)) : null;
+  const written = table && table.length > 1 && table.every((r) => !r.options[0].cost) && table.some((r) => r.count > 1) ? table.reduce((a, r) => a + r.options[0].amount, 0) : 0;
+  if (written && total % 100 === 0 && written % 100 === 0 && !tax && !discount && !extras && String(total).length !== String(written).length && oneSlip(String(total / 100), String(written / 100))) {
+    issues.push(`The total looked like ${cash(total)}, but the rows add up to ${cash(written)}, so that is what we filled in.`);
+    total = written;
+    certainty.total = "guess";
+  }
   // A row cannot cost far more than the whole bill. Either its decimal point was lost, or it is not a row.
   if (total) for (const i of [...items]) {
     if (i.total <= (total + discount) * 1.5 || !(picked.sure || (decimals && i.total % 100 === 0))) continue;
@@ -1296,9 +1429,38 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
     const sum = items.reduce((a, i) => a + i.total, 0);
     if (total && ![sum, sum - discount, sum + tax, sum - discount + tax].some((n) => Math.abs(n + roundOff - total) <= 100)) items.length = 0;
   }
+  if (headerAt >= 0 && /gst|tax|tart|vat/i.test(lines[headerAt])) {
+    let at = 0;
+    for (const g of own.slice(headerAt + 1).map(gstRow)) {
+      if (!g) continue;
+      const k = items.findIndex((i, n) => n >= at && Math.abs(i.total - g.total) <= 1);
+      if (k < 0) items.splice(at++, 0, { ...g, tax: Math.max(0, g.total - Math.round(g.qty * g.unitPrice)), ...classifyItem(g.description, bill.categoryId), unit: "", serial: "", warrantyMonths: 0 });
+      else {
+        if (items[k].check || (items[k].qty === 1 && g.qty > 1)) Object.assign(items[k], { qty: g.qty, unitPrice: g.unitPrice, tax: Math.max(0, g.total - Math.round(g.qty * g.unitPrice)), check: false });
+        at = k + 1;
+      }
+    }
+  }
+  // Some rows were left out for a rate or quantity that could not be read, though their amounts complete the total.
+  const odd = (i: ExtractedItem) => i.check || (i.qty >= 10 && i.qty * 100 > i.unitPrice && Number.isInteger(i.qty) && i.unitPrice % 100 === 0 && own.some((l) => l.startsWith(i.description) && l.slice(i.description.length).trim().split(/\s+/).length === 2)); // "40  120": 40 is the rate, and the quantity was not read
+  const pen = total && headerAt >= 0 && !isUtility && (items.some(odd) || (table ?? []).some((r) => r.count > 1 && r.count < 100 && !r.rate && items.some((i) => i.qty === 1 && i.total === r.options[0].amount)) || items.reduce((a, i) => a + i.total, 0) !== total) ? table && rowsToTotal(table, total) : null;
+  if (pen && pen.length >= items.length) {
+    const left = [...items];
+    items.splice(0, items.length, ...pen.map((r) => {
+      const at = left.findIndex((i) => i.total === r.total && i.qty * i.unitPrice === i.total && i.description === r.description && !odd(i) && !(i.qty === 1 && r.qty > 1));
+      return at >= 0 ? left.splice(at, 1)[0] : { ...r, ...classifyItem(r.description, bill.categoryId), unit: "", serial: "", warrantyMonths: 0 };
+    }));
+  }
   const itemSum = items.reduce((a, i) => a + i.total, 0);
+  // The rows make the total as they stand. Then a discount or tax printed below is inside them already, or was misread.
+  if (total && items.length && Math.abs(itemSum + roundOff - total) <= 100) {
+    if (discount && ![itemSum - discount, itemSum - discount + tax].some((n) => Math.abs(n + roundOff - total) <= 100)) [discount, certainty.discount] = [0, "missing"];
+  } else if (total && discount >= total && ![itemSum - discount, itemSum - discount + tax].some((n) => Math.abs(n + roundOff - total) <= 100)) [discount, certainty.discount] = [0, "missing"];
   const near = (a: number, b: number) => Math.abs(a - b) <= 100; // within ₹1, for rounding
+  // Rows written in whole rupees under a total with paise: each may be half a rupee off.
+  const rounded = total % 100 !== 0 && items.length > 2 && items.every((i) => i.total % 100 === 0) && Math.abs(itemSum - discount + roundOff - total) <= items.length * 50;
   const adds = (t: number) =>
+    (rounded && t === total) ||
     near(itemSum - discount + roundOff + tax, t) || // tax added on top
     near(itemSum - discount + roundOff, t) || // prices already include tax, as with MRP
     near(itemSum + roundOff, t); // rows already show the discounted price
