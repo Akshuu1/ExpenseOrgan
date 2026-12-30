@@ -7,6 +7,7 @@ import { RecordForm } from "@/components/record-form";
 import { cx, Notice, Page } from "@/components/ui";
 import { blankTransaction } from "@/lib/import";
 import { ACCEPT, takeIn } from "@/lib/intake";
+import { warmUp } from "@/lib/paddle";
 import { reason, settingsOf, useDB } from "@/lib/store";
 
 export default function Add() {
@@ -62,6 +63,8 @@ function Choose() {
   const [problems, setProblems] = useState<string[]>([]);
   const [over, setOver] = useState(false);
   const busy = useRef(false);
+  // The reader takes a while to start. By the time a photo is taken, it is ready.
+  useEffect(() => { void warmUp(); }, []);
 
   const take = useCallback(async (files: File[], stored?: (f: File) => Promise<unknown>) => {
     if (busy.current || !files.length) return;

@@ -27,7 +27,7 @@ const GULF: [string, RegExp][] = [["AED", /\b(dubai|abu dhabi|sharjah)\b/i], ["S
 
 const INDONESIAN = /\b(indonesia|jakarta|bandung|surabaya|kembali|tunai|pajak|pb1|nasi|ayam|goreng|kopi|susu|es teh|roti|bakso|mie|go-?pay|ovo|bca|mandiri|bri)\b/i;
 /** "72.000" is seventy-two thousand when several amounts look like that and none on the bill has cents. */
-export const pointsAreThousands = (text: string) => (text.match(/(?<![\d.,])\d{1,3}(?:\.\d{3})+(?![\d.,])/g)?.length ?? 0) > 1 && !/\d[.,]\d{2}(?![\d.]|\s?%)/.test(text);
+export const pointsAreThousands = (text: string) => (text.match(/(?<![\d.,])\d{1,3}(?:\.\d{3})+(?![\d.,])/g)?.length ?? 0) > 1 && !/\d[.,]\d{2}(?![\d.]|\s*%|\s*items?\b)/i.test(text);
 
 export function findCurrency(text: string, language = ""): { code: string; guess: boolean } {
   const sure = (code: string) => ({ code, guess: false });

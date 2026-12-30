@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { classifyBill, classifyItem } from "@/lib/categories";
+import { modelWith } from "@/lib/training";
 import { parseBill } from "@/lib/parse";
 
 const read = (text: string) => { const x = parseBill(text, "pdf-text"); return { shop: x.merchant, total: x.total / 100, items: x.items.map((i) => [i.description, i.qty, i.total / 100]) }; };
@@ -87,6 +88,16 @@ describe("money off", () => {
       .toEqual({ total: 1101, off: 0, items: [["Reading Frame", 1, 809.1], ["Lens 1.49 H", 1, 292.5]], issues: [] });
     expect(full("Description    MRP    Qty    Amount    Disc %    Disc    CGST    SGST    Net\nLeather Belt    450.00    2    900.00    15.00    135.00    68.85    68.85    902.70\nTotal Discount    135.00\nRounding    0.30\nInvoice Amount    903.00\nYou Saved : Rs.135.00"))
       .toMatchObject({ total: 903, items: [["Leather Belt", 2, 902.7]], issues: [] });
+  });
+  it("finds the total wherever it stands and whatever the spaces do", () => {
+    const total = (t: string) => parseBill(t, "ocr", "", modelWith()).total / 100;
+    expect(total("No.    Description    Qty    Net price    Gross worth\n1.    Garden Chair    2,00    18 000,00    39 600,00\nSUMMARY\nVAT [%]    Net worth    VAT    Gross worth\n10%    36 000,00    3 600,00    39 600,00\nTotal    $36 000,00    $3 600,00    $39 600,00")).toBe(39600);
+    expect(total("Cafe Uno\n2 French Toast    36.00\n2 Coffee    20.00\n56.00\nSUBTOTAL    5.32\nTAX    61.32\nTOTAL DUE")).toBe(61.32);
+    expect(total("Noodle Bar\n1 Soup    12.00\n1 Lamb    20.00\nSubtotal    $32.00\n$3.60\nTax\n$35.60\nTotal")).toBe(35.6);
+    expect(total("WARUNG\nNASI GORENG  1  43.636    43.636\nTOTAL    43.636\nTAX  10.00  %    4.364\nGRAND  TOTAL    48.000\nTUNAI    100.000\nKEMBALI    52.000")).toBe(48000);
+  });
+  it("does not take a price for a quantity of one", () => {
+    expect(full("Item    Rate    Qty    Amount\nLunch Plate    3,900    1    3,900\nDumplings    6,200    3    18,600\nTotal    22,500").items).toEqual([["Lunch Plate", 1, 3900], ["Dumplings", 3, 18600]]);
   });
   it("still sells things whose name sounds like an offer", () => {
     expect(full("Item    Qty    Rate    Amount\nSale Banner    1    250.00    250.00\nMembership Card    1    100.00    100.00\nTotal    350.00")).toMatchObject({ total: 350, off: 0, items: [["Sale Banner", 1, 250], ["Membership Card", 1, 100]] });

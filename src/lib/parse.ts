@@ -23,6 +23,9 @@ const DECIMAL = /\d\.\d{2}(?!\d|(?:l|ltr|kg|gm?|ml|mm|cm|m|mtr|inch)\b|-\d)/i; /
  * digits after the last comma, so "29,96" can only be a decimal. Rewrites those bills to our style.
  */
 function plainDecimals(text: string): string {
+  text = text.replace(/，/g, ",").replace(/(?<![\d.,])(\d{1,3}), (\d{3})(?=\s*(?:$|\s{2}|[门円원]))/gm, "$1,$2"); // "56, 730"
+  // "1 767,34" has a gap at the thousands, and "1.566.00" a point where the comma belongs.
+  text = text.replace(/(?<![\d.,])(\d{1,3}(?: \d{3})+)(?=,\d{2}(?!\d))/g, (n) => n.replaceAll(" ", "")).replace(/(?<![\d.,])(\d{1,3})\.(\d{3})\.(\d{2})(?![\d.,])/g, "$1,$2.$3");
   const comma = text.match(/(?<![\d,])\d{1,3}(?:\.\d{3})*, ?\d{2}(?![\d,.])|(?<![\d,.])\d+,\d{2}(?![\d,.])/g)?.length ?? 0;
   const point = text.match(/\d\. ?\d{2}(?![\d.])/g)?.length ?? 0;
   const last = (t: string) => t.replace(/(?<![\d,.])(\d{1,6}),(\d{2})(?=\s*[A-Z]{0,3}\s*$)/gm, "$1.$2"); // one misread point
@@ -362,7 +365,7 @@ function solveRow(raw: string, hasHsn: boolean, qtyFirst: boolean, rateFirst: bo
         // Nothing may be left over, and a quantity read as anything but a count needs a unit.
         if (rows.some((n, k) => k !== i && k !== p && !known.some((x) => same(n, x)))) continue;
         if (i >= 0 && !whole[i] && !unit && !(q % 1 === 0 && !whole.some(Boolean)) && !/\.\d{3}$/.test(words[i])) continue;
-        const cost = (i === -2 ? 2 : i === -1 ? 1.5 : 0) + (off ? 0.5 : 0) + (taxed ? 0.5 : 0) + (i >= 0 && !whole[i] && !unit ? 1.6 : 0) + (i >= 0 && whole[p] && !whole[i] ? 3 : 0) + (i >= 0 && ((qtyFirst && p < i) || (rateFirst && i < p)) ? 1 : 0) + Math.max(i, 0) * 0.02 + p * 0.01;
+        const cost = (q > 999 && q * 100 > price ? 3 : 0) /* "3,900  1  3,900" is one of 3,900 */ + (i === -2 ? 2 : i === -1 ? 1.5 : 0) + (off ? 0.5 : 0) + (taxed ? 0.5 : 0) + (i >= 0 && !whole[i] && !unit ? 1.6 : 0) + (i >= 0 && whole[p] && !whole[i] ? 3 : 0) + (i >= 0 && ((qtyFirst && p < i) || (rateFirst && i < p)) ? 1 : 0) + Math.max(i, 0) * 0.02 + p * 0.01;
         if (!best || cost < best.cost) best = { qty: q, price, tax: taxed ? tax : 0, cost };
       }
     }
@@ -564,13 +567,24 @@ function pickTotal(lines: string[], decimals: boolean, fromSubtotal: number, fro
   return best ? { total: best[0], sure: best[1].kinds.size > 1 } : { total: 0, sure: false };
 }
 
+/** Amounts with a currency beside them. On a ticket or a toll slip it is often only the price that has one. */
+function withSign(text: string, language: string, currency: string): Set<number> {
+  const plain = joinCents(plainGroups(plainDecimals(spaceOut(text, language)), currency));
+  return new Set([...plain.matchAll(/(?:₹|\brs\.?|\binr|[$€£]|\b(?:usd|eur|gbp|aed|cad|aud|rm|sgd|egp|rp|php|zar)\b)\s?:?\s?(\d[\d,]*(?:\.\d{1,2})?)|(?<![\d.,])(\d[\d,]*(?:\.\d{1,2})?)(?:\s?(?:₹|[$€£]|\/-|(?:usd|eur|gbp|aed|inr|rs|egp)\b))/gi)].map((m) => toPaise(m[1] ?? m[2])));
+}
+
 /** Every amount on the bill that may be the total, each with its clues for the model in ranker.ts. */
-function totalChoices(lines: string[], decimals: boolean, rule: { total: number; sure: boolean }, fromSubtotal: number, fromRows: number, tax: number): Choice[] {
+function totalChoices(lines: string[], signed: Set<number>, decimals: boolean, rule: { total: number; sure: boolean }, fromSubtotal: number, fromRows: number, tax: number): Choice[] {
   const found = new Map<number, Set<string>>();
   const seen = new Map<number, number>();
-  const wordsOf = (l = "") => (l.toLowerCase().match(/\p{L}[\p{L}\p{M}]+/gu) ?? []).slice(0, 6);
+  // "Grand Tota1" and "T0TAL": a digit inside a word is a misread letter.
+  const wordsOf = (l = "") => (l.toLowerCase().replace(/(?<=\p{L})[01](?=\p{L}|\W|$)/gu, (d) => (d === "0" ? "o" : "l")).match(/\p{L}[\p{L}\p{M}]+/gu) ?? []).slice(0, 6);
   let paid = 0;
   const changes = new Set<number>();
+  const past: number[] = []; // the last amount of each line so far
+  const after = new Set<number>(); // amounts that a line about paying follows
+  const rounds = lines.filter((l) => /\bround|\brnd\b/i.test(l)).map((l) => Math.abs(lastAmount(l) ?? 0)).filter((n) => n > 0 && n < 100);
+  let priced = 0; // the largest amount that is not money handed over
   lines.forEach((l, at) => {
     if (REFERENCE.test(l) || /gstin|tel|phone|fax/i.test(l)) return;
     const all = amounts(l).filter((n) => n > 0);
@@ -578,19 +592,32 @@ function totalChoices(lines: string[], decimals: boolean, rule: { total: number;
     const label = SUBTOTAL.test(l) ? "subtotal" : DISCOUNT.test(l) ? "discount" : CHANGE.test(l) ? "change" : NOT_TOTAL.test(l) ? "not" : STRONG_TOTAL.test(l) ? "strong" : TOTAL.test(l) ? "total" : TAX.test(l) ? "tax" : PAID.test(l) ? "paid" : "";
     if (label === "paid") paid = all.at(-1) ?? 0;
     if (label === "change" && all.length) changes.add(paid - all.at(-1)!);
+    if (all.length && label !== "paid" && label !== "change" && (!decimals || all.at(-1)! % 100 || DECIMAL.test(l))) priced = Math.max(priced, all.at(-1)!);
     all.forEach((n, i) => {
       const clues = found.get(n) ?? new Set<string>();
       seen.set(n, (seen.get(n) ?? 0) + 1);
       for (const w of words) clues.add(`w:${w}`);
       words.forEach((w, j) => j && clues.add(`b:${words[j - 1]} ${w}`));
-      if (!words.length) for (const w of before.slice(-3)) clues.add(`up:${w}`);
+      if (!words.length) {
+        for (const w of before.slice(-3)) clues.add(`up:${w}`);
+        for (const w of wordsOf(lines[at + 1]).slice(0, 2)) clues.add(`down:${w}`);
+      }
       clues.add(`label:${label || (words.length ? "none" : "alone")}`);
       clues.add(i === all.length - 1 ? "last on its line" : "not last on its line");
+      if (!i) clues.add("first on its line"); // "Total ¥522,629   12-3 Minami Street"
       if (all.length > 2) clues.add("a row of numbers");
       clues.add(`place:${Math.min(4, Math.floor((at / lines.length) * 5))}`);
       if (n % 100) clues.add("has paise");
+      // "Subtotal 50.00, Service 5.00, Tax 2.50, 57.50": whatever the words, the lines above lead to it.
+      if (i === all.length - 1) for (let k = 2; k <= Math.min(5, past.length); k++) {
+        const above = past.slice(-k);
+        if (Math.abs(above.reduce((a, b) => a + b, 0) - n) <= 2) clues.add("the lines above make it");
+        else if (above[0] > n && Math.abs(above[0] - above.slice(1).reduce((a, b) => a + b, 0) - n) <= 2) clues.add("the first above less the others");
+      }
       found.set(n, clues);
     });
+    if (label === "paid" && all.length) for (const n of past.slice(-2)) if (all.at(-1)! >= n) after.add(n);
+    if (all.length) past.push(all.at(-1)!);
   });
   // The rules may have made it out of a damaged number, such as "14 90" or a lost point.
   if (rule.total > 0 && !found.has(rule.total)) found.set(rule.total, new Set(["mended"]));
@@ -602,6 +629,17 @@ function totalChoices(lines: string[], decimals: boolean, rule: { total: number;
     if (near(value, fromRows)) clues.add("sum of the rows");
     else if (near(value, fromRows + tax) && tax) clues.add("rows and tax");
     if (changes.has(value)) clues.add("cash less change");
+    if (value === priced) clues.add("the largest price");
+    else if (value * 5 < priced) clues.add("far below the largest price");
+    // "Total 60.31, Rounding -0.01, Total 60.30": what is paid is the round one.
+    if (rounds.some((n) => found.has(value - n) || found.has(value + n))) clues.add(value % 5 === 0 ? "after rounding" : "before rounding");
+    if (signed.has(value)) clues.add(signed.size === 1 ? "the only one with a currency sign" : "with a currency sign");
+    else if (signed.size) clues.add("others have a currency sign");
+    // Two clues together can say more than each alone: a "total" that is also the largest price.
+    const labels = [...clues].filter((c) => c.startsWith("label:"));
+    for (const other of ["the largest price", "the lines above make it", "sum of the rows", "size:1", "size:2", "size:small", "first on its line", "last on its line", "not last on its line", `times:${Math.min(4, seen.get(value) ?? 0)}`])
+      if (clues.has(other)) for (const l of labels) clues.add(`${l} & ${other}`);
+    if (after.has(value)) clues.add("handed over or paid just after");
     const rank = bySize.indexOf(value);
     clues.add(rank < 3 ? `size:${rank + 1}` : "size:small");
     clues.add(`times:${Math.min(4, seen.get(value) ?? 0)}`);
@@ -756,6 +794,29 @@ function markNames(lines: string[], own: string[], trustNames: boolean, doubts: 
  * Reads the bill, and where a row's name holds a word of the bill itself ("Total Care Shampoo", "Date Syrup", "Cash Box"),
  * reads it a second time with that row as a thing bought. The sums decide which reading is right.
  */
+/**
+ * On a crooked or narrow bill a word and its amount can land on different lines: "Total" and, above or below it,
+ * "35.60". In a run that takes turns, the way it starts tells which belongs to which. Where every amount slipped by one
+ * line ("56.00", "Subtotal 5.32", "Tax 61.32", "Total Due"), the sum has to prove it.
+ */
+function pairLabels(own: string[], lines: string[]) {
+  const word = (l: string) => l.length < 40 && !/\d/.test(l.replace(/\d+(?:\.\d+)?\s*%/g, "")) && [STRONG_TOTAL, TOTAL, SUBTOTAL, TAX, FEE, DISCOUNT, CHANGE, /\b(?:due|balance|service)\b/i].some((re) => re.test(l)) && !(HEADER.test(l) && HEADER_NUM.test(l));
+  const number = (l: string) => /^[^\p{L}\d]*(?:\p{L}{1,3}\.?\s?)?\d[\d,]*(?:\.\d{2}|(?<=\d{3}))\s*\p{L}{0,4}\W*$/u.test(l) && !isCode(l) && amounts(l).length === 1;
+  const kinds = lines.map((l) => (word(l) ? "L" : number(l) ? "N" : [STRONG_TOTAL, TOTAL, SUBTOTAL, TAX, FEE].some((re) => re.test(l)) && amounts(l.replace(/\d+(?:\.\d+)?\s*%/g, "")).length === 1 ? "B" : "-")).join("");
+  if (!kinds.includes("L")) return;
+  const put = (at: number, size: number, pairs: [number, number][]) => { for (const list of [own, lines]) list.splice(at, size, ...pairs.map(([a, b]) => `${list[a].replace(/\s{2,}\S*\d[\d,.]*\D*$/, "")}    ${list[b].match(/(?:₹|rs\.?|\$|€|£)?\s?-?\d[\d,]*(?:\.\d{1,2})?(?=\D*$)/i)?.[0].trim() ?? ""}`)); };
+  for (const m of [...kinds.matchAll(/(?:NL)+(?!N)|(?:LN)+(?!L)|NB+L|LB+N/g)].reverse()) {
+    const at = m.index, size = m[0].length, all = [...Array(size).keys()].map((i) => at + i);
+    if (/^(?:NL)+$|^(?:LN)+$/.test(m[0])) {
+      if (at > 0 && m[0][0] === "N" && kinds[at - 1] === "L") continue; // it may as well belong to the word above
+      put(at, size, all.filter((i) => kinds[i] === "L").map((i) => [i, m[0][0] === "N" ? i - 1 : i + 1]));
+      continue;
+    }
+    const names = all.filter((i) => kinds[i] !== "N"), values = all.filter((i) => kinds[i] !== "L"), n = values.map((i) => lastAmount(lines[i]) ?? 0);
+    if (Math.abs(n.slice(0, -1).reduce((a, b) => a + b, 0) - n.at(-1)!) <= 2) put(at, size, names.map((i, k) => [i, values[k]]));
+  }
+}
+
 export function parseBill(original: string, engine: Extraction["engine"] = "ocr", hint = "", model?: TotalModel): Extraction {
   const doubts = { rows: 0, full: 0 };
   const first = readBill(original, engine, hint, model, false, doubts);
@@ -798,6 +859,7 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
   // "122 pcs @ 18.90    2,305.80 SR" under a name says the same as "122 x 18.90  2,305.80".
   if (language === "en") for (const list of [own, lines]) list.splice(0, list.length, ...splitColumns(list));
   for (const list of [own, lines]) for (let i = 1; i < list.length; i++) list[i] = list[i].replace(/^(\d+(?:\.\d+)?)\s*(?:\p{L}{1,4}[².]?\s*)?@\s*(?:₹|rs\.?)?\s*(\d[\d,]*(?:\.\d+)?)\s+(?:₹|rs\.?)?\s*(\d[\d,]*(?:\.\d+)?)(?:\s+[A-Z]{1,3})?$/iu, "$1 x $2    $3");
+  pairLabels(own, lines);
   markNames(lines, own, trustNames, doubts, language);
   const english = lines.join("\n");
   const monthFirst = currency === "USD" && language === "en";
@@ -1089,7 +1151,7 @@ function readBill(original: string, engine: Extraction["engine"], hint: string, 
   const sums = [subtotal ? (taxInside ? subtotal : subtotal - discount + tax + roundOff + charges) : 0, items.reduce((a, i) => a + i.total, 0) - discount + roundOff] as const;
   const dearest = Math.max(0, ...lines.filter((l) => DECIMAL.test(l) && !REFERENCE.test(l) && !PAID.test(l)).flatMap(amounts));
   const picked = pickTotal(summary, decimals, ...sums, tax, dearest);
-  const idea = model?.(totalChoices(lines, decimals, picked, ...sums, tax), picked);
+  const idea = model?.(totalChoices(lines, withSign(tidyText, language, currency), decimals, picked, ...sums, tax), picked);
   // An amount that the bill itself calls a discount or a tax, and nowhere a total, is not what was paid.
   const parts = new Set(lines.slice(headerAt + 1).filter((l) => DISCOUNT.test(l) || /you saved|savings?\b/i.test(l) || (TAX.test(l) && !TOTAL.test(l) && !STRONG_TOTAL.test(l))).flatMap(amounts));
   const believed = idea && picked.total !== idea.total && parts.has(idea.total) && !printed.includes(idea.total) && !sums.some((n) => Math.abs(n - idea.total) <= 5) ? undefined : idea;

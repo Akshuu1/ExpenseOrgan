@@ -42,10 +42,10 @@ function load(progress: (fraction: number) => void) {
     const ort = await import("onnxruntime-web/wasm");
     ort.env.wasm.wasmPaths = assets("onnx/");
     // Several threads need a page that is isolated from other sites; vercel.json asks the browser for that.
-    ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, Math.max(1, Math.floor((navigator.hardwareConcurrency || 2) / 2))) : 1;
+    ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
     ort.env.wasm.proxy = true; // work in the background, so the page never freezes
     const get = downloader(progress);
-    const [a, b, letters] = await Promise.all([get("find-text.onnx"), get("read-letters.onnx"), get("letters.txt")]);
+    const [a, b, letters] = await Promise.all([get("find-text.onnx"), get("read-letters-2.onnx"), get("letters.txt")]);
     const find = await ort.InferenceSession.create(a);
     const read = await ort.InferenceSession.create(b);
     return { ort, find, read, letters: alphabet(letters) };
@@ -53,6 +53,9 @@ function load(progress: (fraction: number) => void) {
   loaded.catch(() => { loaded = undefined; });
   return loaded;
 }
+
+/** Fetch and start the reader before a bill is chosen, so that the first one does not wait for it. */
+export const warmUp = () => load(() => {}).then(() => {}, () => {});
 
 const alphabet = (file: Uint8Array) => ["", ...new TextDecoder().decode(file).split("\n"), " "];
 
@@ -175,29 +178,49 @@ export function cutOut(source: HTMLCanvasElement, b: Rect, height: number, edge 
   return strip;
 }
 
-async function readStrip(ort: typeof import("onnxruntime-web/wasm"), read: InferenceSession, letters: string[], strip: HTMLCanvasElement, slices?: Slice[]): Promise<{ text: string; sure: number }> {
-  const result = await read.run({ [read.inputNames[0]]: new ort.Tensor("float32", tensorOf(strip), [1, 3, HEIGHT, strip.width]) });
-  const { data, dims } = result[read.outputNames[0]];
-  const chances = data as Float32Array;
-  const [steps, size] = [dims[1], dims[2]];
-  // One guess per narrow slice. The same letter twice in a row is one letter, and 0 is "nothing here".
+type Heard = { text: string; sure: number };
+
+/** One guess per narrow slice. The same letter twice in a row is one letter, and 0 is "nothing here". */
+function spell(letters: string[], steps: number, top: (t: number) => number, chance: (t: number) => number): Heard {
   let text = "", total = 0, count = 0, before = 0;
   for (let t = 0; t < steps; t++) {
-    let top = 0;
-    for (let k = 1; k < size; k++) if (chances[t * size + k] > chances[t * size + top]) top = k;
-    if (slices) {
-      const slice: Slice = {};
-      for (let k = 0; k < size; k++) if (chances[t * size + k] > UNLIKELY) slice[letters[k] ?? ""] = chances[t * size + k];
-      slices.push(slice);
-    }
-    if (top && top !== before) {
-      text += letters[top] ?? "";
-      total += chances[t * size + top];
+    const k = top(t);
+    if (k && k !== before) {
+      text += letters[k] ?? "";
+      total += chance(t);
       count++;
     }
-    before = top;
+    before = k;
   }
   return { text: text.trim(), sure: text.trim() ? total / count : 0 };
+}
+
+/**
+ * Read one strip. The network itself picks the best of its 18,710 letters for every slice (two steps we added at its
+ * end), so only the answers come back and not every chance.
+ */
+async function readStrip(ort: typeof import("onnxruntime-web/wasm"), read: InferenceSession, letters: string[], strip: HTMLCanvasElement): Promise<Heard> {
+  const { top, chance } = await read.run({ [read.inputNames[0]]: new ort.Tensor("float32", tensorOf(strip), [1, 3, HEIGHT, strip.width]) }, ["top", "chance"]);
+  return spell(letters, top.dims[1], (t) => (top.data as Int32Array)[t], (t) => (chance.data as Float32Array)[t]);
+}
+
+/** Read one strip with the Hindi network, and keep every likely letter of every slice for mending words later. */
+async function readHindiStrip(ort: typeof import("onnxruntime-web/wasm"), read: InferenceSession, letters: string[], strip: HTMLCanvasElement, slices: Slice[]): Promise<Heard> {
+  const result = await read.run({ [read.inputNames[0]]: new ort.Tensor("float32", tensorOf(strip), [1, 3, HEIGHT, strip.width]) });
+  const { data, dims } = result[read.outputNames[0]];
+  const chances = data as Float32Array, [steps, size] = [dims[1], dims[2]];
+  const best = Array.from({ length: steps }, (_, t) => {
+    let top = 0;
+    const slice: Slice = {};
+    for (let k = 0; k < size; k++) {
+      const c = chances[t * size + k];
+      if (c > chances[t * size + top]) top = k;
+      if (c > UNLIKELY) slice[letters[k] ?? ""] = c;
+    }
+    slices.push(slice);
+    return top;
+  });
+  return spell(letters, steps, (t) => best[t], (t) => chances[t * size + best[t]]);
 }
 
 export type Reading = { text: string; sure: number; slices: Slice[] };
@@ -208,7 +231,7 @@ export async function readHindi(source: HTMLCanvasElement, pieces: Rect[], progr
   const out: Reading[] = [];
   for (const b of pieces) {
     const slices: Slice[] = [];
-    const { text, sure } = await readStrip(ort, read, letters, cutOut(source, b, HEIGHT), slices);
+    const { text, sure } = await readHindiStrip(ort, read, letters, cutOut(source, b, HEIGHT), slices);
     out.push({ text: tidyVowels(text), sure, slices });
   }
   return out;
@@ -231,8 +254,7 @@ export async function readPieces(source: HTMLCanvasElement, progress: (stage: "l
   const long = boxes.filter((b) => Math.max(b.w, b.h) > Math.min(b.w, b.h) * 2);
   if (long.filter((b) => b.h > b.w).length > long.length / 2) return { pieces: [], sideways: true };
   for (const [n, b] of boxes.entries()) {
-    const tall = b.h > b.w * 1.5; // a word printed up the side; nothing on a bill that matters is
-    if (tall) continue;
+    if (b.h > b.w * 1.5) continue; // a word printed up the side; nothing on a bill that matters is
     const { text, sure } = await readStrip(ort, read, letters, cutOut(source, b, HEIGHT));
     // Ink the network finds no letter in is kept too: it is often a Tamil or Bengali word.
     out.push({ ...b, text: fixDigits(text), sure });

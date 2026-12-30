@@ -613,8 +613,8 @@ async function paddle(pages: (Blob | HTMLCanvasElement)[], progress: Progress, c
 async function readPhoto(pages: (Blob | HTMLCanvasElement)[], progress: Progress, chosen: string): Promise<Extraction> {
   if (TESSERACT_ONLY.has(chosen)) return ocr(pages, progress, chosen);
   const first = await paddle(pages, progress, chosen).catch(() => null); // no internet on the first visit, or too little memory
-  if (first && (trust(first.x) >= 3 || (first.sure > 0.93 && first.x.certainty.total === "labelled"))) return first.x;
-  // It did not add up, or is in a script only the other reader knows. Let that one try, and keep the better.
+  if (first && (trust(first.x) >= 3 || (first.sure > 0.93 && first.x.certainty.total !== "missing"))) return first.x;
+  // The print was not clear, or is in a script only the other reader knows. That one is slow, so it gets a try only now.
   const second = await ocr(pages, progress, chosen).catch((e) => { if (!first) throw e; return null; });
   return !first ? second! : second && trust(second) > trust(first.x) ? second : first.x;
 }

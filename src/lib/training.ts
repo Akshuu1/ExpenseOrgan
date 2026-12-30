@@ -67,7 +67,7 @@ const examine = (rows: Example[], w: Weights) => {
   return { right: given.filter(([a, b]) => a === b).length, wrong: given.filter(([a, b]) => a !== b && a >= 0).length };
 };
 
-const study = (rows: Example[]) => learn(rows, START, { rounds: 15, rate: 0.15, hold: 0.05 });
+const study = (rows: Example[]) => learn(rows, START, { rounds: 10, rate: 0.03, hold: 0.1 });
 
 /**
  * Learn from the saved bills, then check the result before trusting it. The check is cross-validation: the bills are

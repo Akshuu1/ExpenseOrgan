@@ -1,11 +1,12 @@
 // Turns bills that the app has read into examples for ml/train.mjs. See ml/README.md.
 // Only clues are written out ("the word total stands beside it"), never an amount, a name or an address.
 import { readFileSync, writeFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { parseBill } from "../src/lib/parse";
 import type { Choice } from "../src/lib/ranker";
 
-/** shop: bills with the same shop stay together. tuned: we looked at this bill while writing the rules. */
-type Bill = { id: string; set: string; language: string; real: boolean; shop: string; total: number; tuned?: boolean; reading: string };
+/** part: set for bills that already have one, so that a test bill stays a test bill when more are added. shop: bills with the same shop stay together. tuned: we looked at this bill while writing the rules. */
+type Bill = { id: string; set: string; language: string; real: boolean; shop: string; total: number; tuned?: boolean; reading: string; part?: "train" | "validation" | "test" };
 const [list, out] = process.argv.slice(2);
 const bills: Bill[] = JSON.parse(readFileSync(list, "utf8"));
 
@@ -32,7 +33,7 @@ function split(): Map<string, Part> {
       const room = (p: Part) => (SHARE[p] * all - filled[p]) / (SHARE[p] * all);
       const best = PARTS.filter((p) => !tuned || p !== "test").reduce((a, b) => (room(b) > room(a) ? b : a));
       filled[best] += rows.length;
-      for (const r of rows) where.set(r.id, best);
+      for (const r of rows) where.set(r.id, r.part ?? best);
     }
   }
   return where;
@@ -65,5 +66,5 @@ for (const e of Object.values(parts).flat() as Row[]) {
   delete e.shop;
   e.choices = e.choices.map((c) => c.filter((k) => to.has(k)).map((k) => to.get(k)!));
 }
-writeFileSync(out, JSON.stringify({ clues: kept.map(([k]) => k), ...parts }));
+writeFileSync(out, gzipSync(JSON.stringify({ clues: kept.map(([k]) => k), ...parts })));
 for (const p of PARTS) console.log(`${p}: ${parts[p].length} bills, ${(parts[p] as { right: number }[]).filter((e) => e.right < 0).length} without the right amount in the text`);

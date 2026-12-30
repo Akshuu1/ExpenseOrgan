@@ -51,10 +51,10 @@ export function Learning() {
         </>
       )}
       <div className="mt-6 grid gap-4">
-        <h3 className="font-bold">Test on {REPORT.test.receipts} bills from shops it had never seen</h3>
+        <h3 className="font-bold">Test on {REPORT.test.receipts} bills it had never seen</h3>
         <Score label="Written rules alone" right={REPORT.test.rules} of={REPORT.test.receipts} />
         <Score label="Rules and trained model" right={REPORT.test.together} of={REPORT.test.receipts} strong />
-        <p className="text-sm text-soft">Trained on {REPORT.train.receipts} bills in {REPORT.languages} languages. {REPORT.photos.receipts} of the test bills were photos of real receipts, and it got {REPORT.photos.together} of those right. The rest were made by a computer. Handwritten bills will do worse.</p>
+        <p className="text-sm text-soft">Trained on {REPORT.train.receipts} bills in {REPORT.languages} languages. {REPORT.photos.receipts} of the test bills were photos of real receipts, and it got {REPORT.photos.together} of those right. The rest were made by a computer. Many of those share a layout, so the photos are the better guide. Handwritten bills will do worse.</p>
       </div>
     </>
   );

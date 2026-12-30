@@ -13,7 +13,7 @@ const models = Object.keys(JSON.parse(readFileSync("package.json", "utf8")).depe
 for (const m of models) cpSync(`node_modules/@tesseract.js-data/${m}/4.0.0_best_int/${m}.traineddata.gz`, `${out}/${m}.traineddata.gz`);
 // The AI models that read a bill (PaddleOCR), and the engine that runs them in the browser.
 mkdirSync("public/vendor/onnx", { recursive: true });
-for (const f of ["find-text.onnx", "read-letters.onnx", "letters.txt", "read-hindi.onnx", "letters-hindi.txt"]) cpSync(`models/${f}`, `public/vendor/paddle/${f}`);
+for (const f of ["find-text.onnx", "read-letters-2.onnx", "letters.txt", "read-hindi.onnx", "letters-hindi.txt"]) cpSync(`models/${f}`, `public/vendor/paddle/${f}`);
 for (const f of ["ort-wasm-simd-threaded.wasm", "ort-wasm-simd-threaded.mjs"]) cpSync(`node_modules/onnxruntime-web/dist/${f}`, `public/vendor/onnx/${f}`);
 // build: lets a page that stayed open for days notice that a newer version is online.
 // engine: changes only when a file above changes, so phones download the engines again only when they must.
