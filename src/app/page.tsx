@@ -35,7 +35,7 @@ export default function Landing() {
       <main>
         <section className={`${WRAP} grid items-center gap-x-12 gap-y-9 pt-5 sm:pt-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:pt-6`}>
           <div>
-            <h1 className="text-[clamp(2.05rem,9.6vw,3.25rem)] leading-[1.06] font-extrabold lg:text-[3.9rem]">Everything you spend, purchase and own. Organised in one place.</h1>
+            <h1 className="text-[clamp(2.05rem,9.6vw,3.25rem)] leading-[1.06] font-bold lg:text-[3.9rem]">Everything you spend, purchase and own. Organised in one place.</h1>
             <p className="mt-4 max-w-[46ch] text-lg text-soft sm:mt-6 sm:text-xl">Store bills, track expenses, manage purchases and keep product histories, without searching through scattered documents.</p>
             <div data-start className="mt-6 flex flex-col gap-x-3 gap-y-1 sm:mt-8 sm:flex-row">
               <Link href="/home" className="btn btn-main min-h-13 px-6 text-lg">Get started<ArrowRight size={20} aria-hidden /></Link>
@@ -54,7 +54,7 @@ export default function Landing() {
               <div className="relative mx-auto -mb-6 w-48 -rotate-3 overflow-hidden rounded-t-md bg-[#fff] p-4 text-[#14152b] shadow-[0_14px_30px_-12px_rgb(20_21_43/0.35)]">
                 <p className="font-bold">Spice Garden</p><p className="text-sm text-[#575970]">Table 7, 2 Dec</p>
                 <div className="num mt-3 space-y-1.5 border-t border-dashed border-current pt-3 text-sm">{[["Paneer masala", "560"], ["Lime soda", "180"], ["Service", "37"], ["Tax", "39"]].map(([x, y]) => <p key={x} className="flex justify-between"><span>{x}</span><span>{y}</span></p>)}</div>
-                <p className="num mt-3 flex justify-between pb-5 font-extrabold"><span>Total</span><span>₹816</span></p>
+                <p className="num mt-3 flex justify-between pb-5 font-bold"><span>Total</span><span>₹816</span></p>
                 <div className="scan absolute inset-x-0 h-1 bg-[#2336d9] shadow-[0_-16px_24px_8px_rgb(35_54_217/0.25)]" />
               </div>
             </Step>
@@ -98,7 +98,7 @@ export default function Landing() {
             <p className="mt-4 max-w-[62ch] text-soft sm:mt-5 sm:text-lg">Spending by category, shop, month and payment method. One supermarket bill with vegetables and a T-shirt is split between the two. Refunds are taken off. Rent and subscriptions show up before they are due, and nothing is marked paid until you say so. Export to PDF, Excel or CSV.</p>
           </div>
           <figure className="panel p-5 sm:p-7">
-            <figcaption className="flex items-baseline justify-between gap-3"><span className="text-soft">A sample month</span><b className="num text-2xl font-extrabold">{SPENT}</b></figcaption>
+            <figcaption className="flex items-baseline justify-between gap-3"><span className="text-soft">A sample month</span><b className="num text-2xl font-bold">{SPENT}</b></figcaption>
             <ul className="num mt-5 space-y-4">
               {MONTH.map(([n, id, v]) => (
                 <li key={n} className="flex items-center gap-3.5"><CategoryBadge id={id} /><span className="min-w-0 flex-1"><span className="flex justify-between gap-3"><b className="font-semibold">{n}</b><span>{rupees(v)}</span></span><span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-wash"><span className="block h-full rounded-full bg-blue" style={{ width: `${(v / MONTH[0][2]) * 100}%` }} /></span></span></li>
@@ -150,7 +150,7 @@ function Hero() {
       <div className="absolute top-7 right-4 w-[15.5rem] rounded-t-[2.25rem] border-[6px] border-b-0 border-[#14152b] dark:border-[#0a0a0a] bg-canvas px-3 pt-4 pb-40 text-ink shadow-[0_24px_50px_-12px_rgb(8_12_60/0.6)] sm:right-12 sm:w-[18rem] lg:right-6 lg:w-[19rem]">
         <div className="flex items-center justify-between px-1 text-blue dark:text-ink"><Logo className="text-base" /><span className="flex gap-2.5 text-soft"><CalendarClock size={17} /><Settings size={17} /></span></div>
         <p className="mt-4 px-1 text-sm text-soft">Spent this month</p>
-        <p className="num px-1 text-[2.1rem] leading-tight font-extrabold [font-stretch:112%]">{SPENT}</p>
+        <p className="num px-1 text-[2.1rem] leading-tight font-bold">{SPENT}</p>
         <svg viewBox="0 0 200 60" className="wipe mt-1 w-full">
           <path d="M2 34L30 30L52 31L78 24L112 22L132 10L170 8V58H2Z" className="fill-blue opacity-10" /><path d="M2 36L40 31L90 26L140 22L198 20" fill="none" className="stroke-edge" strokeWidth="1.5" strokeDasharray="2 4" />
           <path d="M2 34L30 30L52 31L78 24L112 22L132 10L170 8" fill="none" className="stroke-blue" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" /><circle cx="170" cy="8" r="4" className="fill-blue" />
@@ -171,7 +171,7 @@ function Hero() {
           <p className="font-bold">Sharma Electronics</p>
           <p className="text-[#575970]">Invoice SE/0471</p>
           <div className="num mt-2.5 space-y-1 border-t border-dashed border-current pt-2.5">{[["Refrigerator", "26,990"], ["Board × 2", "900"], ["Installation", "500"], ["Delivery", "300"]].map(([a, b]) => <p key={a} className="flex justify-between gap-2"><span>{a}</span><span>{b}</span></p>)}</div>
-          <p className="num mt-2.5 flex items-baseline justify-between border-t border-dashed border-current pt-2 font-bold"><span>Total</span><span className="text-lg font-extrabold">₹28,690</span></p>
+          <p className="num mt-2.5 flex items-baseline justify-between border-t border-dashed border-current pt-2 font-bold"><span>Total</span><span className="text-lg font-bold">₹28,690</span></p>
         </div>
       </div>
     </div>
@@ -198,7 +198,7 @@ function Kinds() {
       <ul className="mx-auto flex w-max gap-3 px-4 sm:gap-4 sm:px-8">
         {BILLS.map(([what, who, sum, look]) => (
           <li key={what} className={`torn w-36 shrink-0 snap-start rounded-t-xl px-4 pt-4 lg:w-[8.85rem] ${look}`}>
-            <p className="truncate text-sm">{who}</p><p className="mt-0.5 h-11 leading-tight font-bold">{what}</p><p className="num mt-2 border-t border-dashed border-current pt-2 text-lg font-extrabold">₹{sum}</p>
+            <p className="truncate text-sm">{who}</p><p className="mt-0.5 h-11 leading-tight font-bold">{what}</p><p className="num mt-2 border-t border-dashed border-current pt-2 text-lg font-bold">₹{sum}</p>
           </li>
         ))}
       </ul>

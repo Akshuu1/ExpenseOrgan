@@ -10,7 +10,7 @@ export default function NotFound() {
       <header className="mx-auto w-full max-w-6xl px-4 py-5 sm:px-8"><span className="text-blue dark:text-ink"><Logo /></span></header>
       <main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-4 pb-16 sm:px-8 lg:grid-cols-2">
         <div>
-          <h1 className="text-[clamp(2.05rem,9.6vw,3.25rem)] leading-[1.06] font-extrabold lg:text-[3.6rem]">This page is not on the bill.</h1>
+          <h1 className="text-[clamp(2.05rem,9.6vw,3.25rem)] leading-[1.06] font-bold lg:text-[3.6rem]">This page is not on the bill.</h1>
           <p className="mt-5 max-w-[42ch] text-xl text-soft">The link may be old or mistyped. Your records are safe.</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/home" className="btn btn-main">Go to my records</Link>
@@ -23,7 +23,7 @@ export default function NotFound() {
             <p className="flex justify-between"><span>Pages found</span><span>0</span></p>
             <p className="flex justify-between"><span>Bills lost</span><span>0</span></p>
           </div>
-          <p className="num mt-4 flex items-baseline justify-between text-lg font-bold">Total<span className="text-5xl font-extrabold">404</span></p>
+          <p className="num mt-4 flex items-baseline justify-between text-lg font-bold">Total<span className="text-5xl font-bold">404</span></p>
         </div>
       </main>
     </div>

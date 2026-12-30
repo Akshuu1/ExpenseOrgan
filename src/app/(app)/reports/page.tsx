@@ -47,7 +47,7 @@ export default function Reports() {
 
       {!rows.length ? <div className="mt-8"><Empty title="No records in this period">Pick a wider period, or another category.</Empty></div> : <>
         <div className="panel mt-6 p-5 sm:p-7">
-        <p className="num text-[2.5rem] leading-none font-extrabold tracking-tight [font-stretch:115%]"><Roll value={spent(rows)} format={(n) => m(Math.round(n))} /></p>
+        <p className="num text-[2.5rem] leading-none font-bold tracking-[-0.045em]"><Roll value={spent(rows)} format={(n) => m(Math.round(n))} /></p>
         <p className="mt-2 text-soft">{preset === "all" ? "All records" : `${pretty(range.from)} to ${pretty(range.to)}`}, {rows.length} records{back > 0 && `, after ${m(back)} in refunds and credits`}{data.other > 0 && `. ${data.other} in other currencies not counted`}.</p>
 
         <Section className="!mt-7" title="Over time" action={<Tabs small label="Group by" value={by} onChange={setBucket} options={([["day", "Day"], ["week", "Week"], ["month", "Month"], ["year", "Year"]] as [Bucket, string][]).filter(([v]) => v !== "day" || span <= 95)} />}>

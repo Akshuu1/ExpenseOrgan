@@ -19,7 +19,7 @@ const NAV = [
 
 export function Logo({ className }: { className?: string }) {
   return (
-    <span className={cx("inline-flex items-center gap-2 text-2xl leading-none font-extrabold tracking-tight [font-stretch:118%]", className)}>
+    <span className={cx("inline-flex items-center gap-2 text-2xl leading-none font-bold tracking-tight", className)}>
       {/* A bill kept in a pocket. The tick is cut out, so it shows whatever is behind the logo. */}
       <svg viewBox="0 0 40 42" className="h-[1.3em] w-auto" aria-hidden>
         <path d="M8 0h24v20H8z" fill="#ffdf4f" /><path d="M13.5 7h13M13.5 13h8" stroke="#14152b" strokeWidth="3" strokeLinecap="round" />

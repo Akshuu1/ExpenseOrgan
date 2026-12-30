@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "@fontsource-variable/anek-latin/wdth.css";
+@import "@fontsource-variable/figtree";
 
 /* The palette is an Indian bill book: ballpoint blue, and the white, pink and yellow
    copies. Blue acts, pink is things you own, yellow is what needs attention.
@@ -79,16 +79,16 @@
   --color-on-sky: var(--on-sky);
   --color-red: var(--red);
   --color-green: var(--green);
-  --font-sans: "Anek Latin Variable", system-ui, sans-serif;
+  --font-sans: "Figtree Variable", system-ui, sans-serif;
 }
 
 @layer base {
   html { background: var(--paper); color: var(--ink); -webkit-text-size-adjust: 100%; }
-  body { font-family: var(--font-sans); font-size: 1.0625rem; line-height: 1.45; caret-color: var(--blue); }
+  body { font-family: var(--font-sans); font-size: 1rem; line-height: 1.5; caret-color: var(--blue); }
   ::selection { background: var(--yellow); color: var(--on-yellow); }
   :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
   .on-field :focus-visible { outline-color: #fff; }
-  h1, h2, h3 { font-stretch: 112%; font-weight: 700; line-height: 1.12; letter-spacing: -0.015em; text-wrap: balance; }
+  h1, h2, h3 { font-weight: 700; line-height: 1.15; letter-spacing: -0.025em; text-wrap: balance; }
   button, [role="button"], summary { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
   a { text-underline-offset: 0.2em; }

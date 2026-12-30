@@ -94,7 +94,7 @@ export default function ViewTransaction() {
             )}
             <dl className="mt-5 space-y-1 border-t border-dashed border-current pt-4">
               {([["Discount", -t.discount], ["Tax", t.tax], ["Other charges", t.charges], ["Round off", t.roundOff]] as const).filter(([, v]) => v).map(([l, v]) => <div key={l} className="flex justify-between"><dt>{l}</dt><dd className="num">{m(v)}</dd></div>)}
-              <div className="flex items-baseline justify-between pt-1"><dt className="text-lg font-bold">Total</dt><dd className="num text-3xl font-extrabold [font-stretch:112%]">{m(t.total)}</dd></div>
+              <div className="flex items-baseline justify-between pt-1"><dt className="text-lg font-bold">Total</dt><dd className="num text-3xl font-bold">{m(t.total)}</dd></div>
               <PaymentList t={t} />
             </dl>
           </div>

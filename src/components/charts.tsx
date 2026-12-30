@@ -9,7 +9,7 @@ import { cx } from "./ui";
 export function TrendBars({ points, currency }: { points: Point[]; currency: string }) {
   const [at, setAt] = useState<number | null>(null);
   const max = Math.max(1, ...points.map((p) => p.amount));
-  const every = Math.ceil(points.length / 8);
+  const every = Math.ceil(points.length / 5);
   const shown = at === null ? null : points[at];
   return (
     <figure>

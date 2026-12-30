@@ -116,7 +116,7 @@ function Choose() {
           <div className="flex items-center gap-6 sm:gap-10">
             <Scanning src={job.preview} />
             <div role="status" aria-live="polite" className="min-w-0 flex-1">
-            <p className="text-2xl font-bold [font-stretch:112%]">{job.message}</p>
+            <p className="text-2xl font-bold">{job.message}</p>
             <p className="mt-1 truncate text-field-soft">{job.name}</p>
             <div className="mt-6 h-2 overflow-hidden rounded-full bg-[rgb(255_255_255/0.25)]"><div className={cx("h-full origin-left rounded-full bg-yellow transition-transform", job.fraction === undefined && "animate-pulse")} style={{ transform: `scaleX(${job.fraction ?? 0.08})` }} /></div>
             <p className="mt-4 text-field-soft">Reading happens on this device. The bill is not uploaded.</p>

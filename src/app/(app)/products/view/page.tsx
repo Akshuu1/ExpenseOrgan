@@ -51,7 +51,7 @@ export default function ViewProduct() {
       <div className="grid items-start gap-x-12 gap-y-9 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div>
           <ProductPhoto product={p} className="aspect-[4/3] w-full rounded-2xl" />
-          <div className="mt-5 flex items-baseline justify-between"><span className="font-semibold">Cost so far</span><b className="num text-3xl font-extrabold [font-stretch:112%]">{m(cost.total)}</b></div>
+          <div className="mt-5 flex items-baseline justify-between"><span className="font-semibold">Cost so far</span><b className="num text-3xl font-bold">{m(cost.total)}</b></div>
           <p className="text-soft">{m(cost.price)} to buy{cost.care > 0 ? `, ${m(cost.care)} in repairs and servicing` : ""}</p>
           <dl className="rows mt-4">{facts.map(([l, v]) => <div key={l} className="grid grid-cols-[8rem_minmax(0,1fr)] gap-3 py-2.5"><dt className="text-soft">{l}</dt><dd className="break-words">{v}</dd></div>)}</dl>
         </div>

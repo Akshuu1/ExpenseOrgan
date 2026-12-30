@@ -61,7 +61,7 @@ export default function Home() {
             <h2 className="font-semibold text-soft sm:text-lg">Spent {preset === "month" ? "this month" : preset === "last" ? "last month" : "this year"}</h2>
             <Tabs small label="Period" value={preset} onChange={setPreset} options={[["month", "Month"], ["last", "Last"], ["year", "Year"]]} />
           </div>
-          <p className="num mt-2 leading-none font-extrabold tracking-tight [font-stretch:115%]" style={{ fontSize: `min(5.25rem, 17.5cqw, ${125 / money(spent(rows), me.currency, true).length}cqw)` }}><Roll value={spent(rows)} format={(n) => money(n, me.currency, true)} /></p>
+          <p className="num mt-2 leading-none font-bold tracking-[-0.045em]" style={{ fontSize: `min(5.25rem, 17.5cqw, ${125 / money(spent(rows), me.currency, true).length}cqw)` }}><Roll value={spent(rows)} format={(n) => money(n, me.currency, true)} /></p>
           {before > 0 && Math.abs(gap) >= 100 && <p className={`mt-3.5 inline-flex items-center gap-1.5 rounded-full py-1 pr-3.5 pl-3 text-[0.9375rem] ${gap > 0 ? "bg-rose text-on-rose" : "bg-mint text-on-mint"}`}>{gap > 0 ? <TrendingUp size={17} aria-hidden /> : <TrendingDown size={17} aria-hidden />}<span><b className="num">{money(Math.abs(gap), me.currency, true)}</b> {gap > 0 ? "more" : "less"} than by this day last month</span></p>}
           <div className="mt-5 sm:mt-7">{rows.length ? <RunningTotal key={preset} points={points} until={until} before={preset === "month" ? trend(inRange(db.transactions, last, me.currency).rows, last, "day") : []} now={preset === "month" ? "This month" : preset === "last" ? "Last month" : "This year"} then="Last month" currency={me.currency} /> : <p className="text-soft">Nothing recorded in this period yet.</p>}</div>
           {(unpaid > 0 || otherCurrency > 0) && <p className="mt-3 text-soft">{unpaid > 0 && <>You still owe <b className="num text-ink">{money(unpaid, me.currency)}</b> on unpaid bills. </>}{otherCurrency > 0 && `${otherCurrency} in other currencies not counted.`}</p>}
@@ -94,7 +94,7 @@ export default function Home() {
               return (
                 <li key={c.id} className={`flex flex-col justify-between gap-5 rounded-3xl p-4 sm:p-5 ${look} ${wide ? "col-span-2 min-h-36" : "min-h-32"} ${SPANS[tiles.length][i]}`}>
                   <span className="flex items-center justify-between"><Icon size={wide ? 28 : 22} aria-hidden /><span className="num font-semibold">{share(c.amount)}</span></span>
-                  <span><b className={`num block leading-tight font-extrabold [overflow-wrap:anywhere] ${wide ? "text-3xl [font-stretch:112%]" : "text-xl"}`}>{money(c.amount, me.currency, true)}</b><span className="block leading-snug">{c.name}</span></span>
+                  <span><b className={`num block leading-tight font-bold [overflow-wrap:anywhere] ${wide ? "text-3xl" : "text-xl"}`}>{money(c.amount, me.currency, true)}</b><span className="block leading-snug">{c.name}</span></span>
                 </li>
               );
             })}

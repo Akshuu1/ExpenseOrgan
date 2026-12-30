@@ -357,7 +357,7 @@ export function RecordForm({ initial, items = [], extraction, docId, isNew }: Re
 
       <fieldset>
         <div className="mb-2 flex items-center justify-between gap-3">
-          <legend className="text-xl font-bold [font-stretch:112%]">Items</legend>
+          <legend className="text-xl font-bold">Items</legend>
           <Button look="text" onClick={() => setRows([...rows, rowFrom({ categoryId: t.categoryId, kind: t.type === "purchase" ? "product" : "other" })])}><Plus size={18} aria-hidden />Add item</Button>
         </div>
         {!rows.length && <p className="text-soft">None listed. That is fine for things like rent, fuel or electricity.</p>}
